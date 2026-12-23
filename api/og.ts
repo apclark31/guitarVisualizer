@@ -52,7 +52,7 @@ function buildCanonicalUrl(pathname: string, params: URLSearchParams): string {
 
 function buildOgImageUrl(params: URLSearchParams): string {
   const clean = new URLSearchParams();
-  for (const key of ['r', 's', 'q', 'k']) {
+  for (const key of ['r', 's', 'q', 'k', 't']) {
     const val = params.get(key);
     if (val) clean.set(key, val);
   }

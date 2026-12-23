@@ -1,6 +1,7 @@
 import { ImageResponse } from '@vercel/og';
 import { createElement as h } from 'react';
 import { decodeNoteFromUrl } from '../src/shared/lib/url-notes';
+import { decodeTuningFromUrl, STANDARD_TUNING } from '../src/shared/config/constants';
 
 export const config = { runtime: 'edge' };
 
@@ -12,7 +13,6 @@ const NOTE_CHROMAS: Record<string, number> = {
 };
 
 const STRING_CHROMAS = [4, 9, 2, 7, 11, 4];
-const STRING_LABELS = ['E', 'A', 'D', 'G', 'B', 'E'];
 const MARKER_FRETS = [3, 5, 7, 9];
 
 const SCALE_INTERVALS: Record<string, number[]> = {
@@ -101,6 +101,23 @@ function computeScaleNotes(root: string, scaleSlug: string): FretNote[] {
   return notes;
 }
 
+/** Notes for a shared chord shape, e.g. "0-3,1-2,5-3" (string-fret pairs, muted strings omitted) */
+function computeChordNotes(root: string, shape: string, stringNotes: string[]): FretNote[] {
+  const rootChroma = NOTE_CHROMAS[root];
+  if (rootChroma === undefined) return [];
+  const notes: FretNote[] = [];
+  for (const pair of shape.split(',')) {
+    const match = pair.match(/^([0-5])-(\d{1,2})$/);
+    if (!match) continue;
+    const stringIdx = Number(match[1]);
+    const fret = Number(match[2]);
+    if (fret > FRET_COUNT) continue;
+    const semitone = (NOTE_CHROMAS[stringNotes[stringIdx]] + fret - rootChroma + 12) % 12;
+    notes.push({ stringIdx, fret, color: getIntervalColor(semitone), isRoot: semitone === 0 });
+  }
+  return notes;
+}
+
 const FRET_W = 78;
 const STRING_GAP = 34;
 const DOT_SIZE = 22;
@@ -108,11 +125,11 @@ const NUT_W = 4;
 const FRET_COUNT = 12;
 const LABEL_W = 28;
 
-function buildFretboard(notes: FretNote[]) {
+function buildFretboard(notes: FretNote[], stringLabels: string[]) {
   const boardW = LABEL_W + NUT_W + FRET_COUNT * FRET_W;
 
-  const stringLabels = [5, 4, 3, 2, 1, 0].map(s =>
-    h('div', { key: `lbl-${s}`, style: { display: 'flex', alignItems: 'center', justifyContent: 'center', height: 14, color: '#a3a3a3', fontSize: 11, fontWeight: 500 } }, STRING_LABELS[s])
+  const labelCells = [5, 4, 3, 2, 1, 0].map(s =>
+    h('div', { key: `lbl-${s}`, style: { display: 'flex', alignItems: 'center', justifyContent: 'center', height: 14, color: '#a3a3a3', fontSize: 11, fontWeight: 500 } }, stringLabels[s])
   );
 
   const fretLines = Array.from({ length: FRET_COUNT }, (_, f) =>
@@ -145,7 +162,7 @@ function buildFretboard(notes: FretNote[]) {
 
   return h('div', { style: { display: 'flex', flexDirection: 'column' as const } },
     h('div', { style: { display: 'flex', width: boardW, height: 5 * STRING_GAP + DOT_SIZE, backgroundColor: '#3d3533', borderRadius: 8, overflow: 'hidden' } },
-      h('div', { style: { display: 'flex', flexDirection: 'column' as const, width: LABEL_W, paddingTop: DOT_SIZE / 2 - 7, gap: STRING_GAP - 14 } }, ...stringLabels),
+      h('div', { style: { display: 'flex', flexDirection: 'column' as const, width: LABEL_W, paddingTop: DOT_SIZE / 2 - 7, gap: STRING_GAP - 14 } }, ...labelCells),
       h('div', { style: { display: 'flex', width: NUT_W, backgroundColor: '#fafaf9', borderRadius: 2 } }),
       h('div', { style: { display: 'flex', position: 'relative' as const, flex: 1 } }, ...fretLines, ...markers, ...strings, ...dots),
     ),
@@ -156,22 +173,32 @@ function buildFretboard(notes: FretNote[]) {
 export default async function handler(request: Request) {
   const url = new URL(request.url);
   const root = decodeNoteFromUrl(url.searchParams.get('r') ?? '');
-  const scaleSlug = url.searchParams.get('s');
+  // `s` is the scale name in scale links, but the fretted shape in chord links
+  const scaleOrShape = url.searchParams.get('s');
   const quality = url.searchParams.get('q');
   const key = url.searchParams.get('k');
+  const tuningParam = url.searchParams.get('t');
 
   let title = 'Fret Atlas';
   let subtitle = 'Interactive guitar fretboard toolkit';
   let fretNotes: FretNote[] = [];
+  let stringLabels = STANDARD_TUNING.map(note => note.replace(/\d/, ''));
 
-  if (root && scaleSlug) {
-    const displayName = SCALE_DISPLAY[scaleSlug] || formatSlug(scaleSlug);
-    title = `${root} ${displayName}`;
-    subtitle = 'Interactive scale positions, intervals & audio playback';
-    fretNotes = computeScaleNotes(root, scaleSlug);
-  } else if (root && quality) {
+  // Chord links always carry a quality, so check it before treating `s` as a scale
+  if (root && quality) {
     title = `${root} ${quality}`;
     subtitle = 'Interactive chord voicings, intervals & audio playback';
+    const tuning = tuningParam ? decodeTuningFromUrl(tuningParam)?.tuning : [...STANDARD_TUNING];
+    // An unreadable tuning would put the wrong colors on the notes, so skip the fretboard
+    if (tuning && scaleOrShape) {
+      stringLabels = tuning.map(note => note.replace(/\d/, ''));
+      fretNotes = computeChordNotes(root, scaleOrShape, stringLabels);
+    }
+  } else if (root && scaleOrShape) {
+    const displayName = SCALE_DISPLAY[scaleOrShape] || formatSlug(scaleOrShape);
+    title = `${root} ${displayName}`;
+    subtitle = 'Interactive scale positions, intervals & audio playback';
+    fretNotes = computeScaleNotes(root, scaleOrShape);
   } else if (key) {
     const keyRoot = decodeNoteFromUrl(key.replace(/maj|min/i, ''));
     const keyType = key.toLowerCase().includes('min') ? 'Minor' : 'Major';
@@ -195,7 +222,7 @@ export default async function handler(request: Request) {
       h('div', { style: { display: 'flex', color: '#a3a3a3', fontSize: 20, marginTop: 8 } }, subtitle),
     ),
     fretNotes.length > 0
-      ? h('div', { style: { display: 'flex', marginTop: 32, justifyContent: 'center' as const } }, buildFretboard(fretNotes))
+      ? h('div', { style: { display: 'flex', marginTop: 32, justifyContent: 'center' as const } }, buildFretboard(fretNotes, stringLabels))
       : h('div', { style: { display: 'flex', marginTop: 'auto', marginBottom: 20, gap: 8 } }, ...accentDots),
   );
 
