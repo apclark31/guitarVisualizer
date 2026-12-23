@@ -1,6 +1,7 @@
+import { Note } from '@tonaljs/tonal';
 import { describe, it, expect } from 'vitest';
 import { getVoicingsForChord, isInDatabase } from './chord-data';
-import { FAMILY_TO_TYPES, FRET_COUNT } from '../config/constants';
+import { FAMILY_TO_TYPES, FRET_COUNT, MAX_HAND_SPAN } from '../config/constants';
 import { STANDARD_TUNING, TUNING_PRESETS } from '../config/constants';
 
 describe('chord-data', () => {
@@ -167,20 +168,40 @@ describe('chord-data', () => {
   });
 });
 
-describe('neck length', () => {
-  it('never returns a shape that runs past the last fret', () => {
-    const roots = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-    const tunings = [STANDARD_TUNING, ['D2', 'A2', 'D3', 'G3', 'B3', 'E4'], ['C2', 'F2', 'A#2', 'D#3', 'G3', 'C4']];
-    const tooHigh: string[] = [];
-    for (const tuning of tunings) {
-      for (const root of roots) {
-        for (const quality of Object.values(FAMILY_TO_TYPES).flat()) {
-          for (const { frets } of getVoicingsForChord(root, quality, 12, 'all', tuning)) {
-            if (frets.some((fret) => fret !== null && fret > FRET_COUNT)) tooHigh.push(`${root} ${quality}`);
-          }
+describe.each(TUNING_PRESETS.map(({ name, notes }) => ({ name, notes })))('playable in $name', ({ notes }) => {
+  const roots = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  const qualities = Object.values(FAMILY_TO_TYPES).flat();
+  const shapes = roots.flatMap((root) =>
+    qualities.flatMap((quality) =>
+      getVoicingsForChord(root, quality, 12, 'all', notes).map(({ frets }) => ({
+        label: `${root} ${quality} ${frets.map((f) => f ?? 'x').join('-')}`,
+        fretted: frets.filter((f): f is number => f !== null && f > 0),
+      }))
+    )
+  );
+
+  it('keeps every chord on the neck', () => {
+    expect(shapes.filter(({ fretted }) => Math.max(0, ...fretted) > FRET_COUNT).map((s) => s.label)).toEqual([]);
+  });
+
+  it('keeps every chord within reach', () => {
+    const tooWide = shapes.filter(
+      ({ fretted }) => fretted.length > 0 && Math.max(...fretted) - Math.min(...fretted) > MAX_HAND_SPAN
+    );
+    expect(tooWide.map((s) => s.label)).toEqual([]);
+  });
+
+  it('stacks triads low to high within an octave', () => {
+    // Nashville's lower strings are an octave up, so shapes there are not in pitch order
+    if (notes[0] === 'E3') return;
+    const open = notes.map((note) => Note.midi(note)!);
+    for (const root of roots) {
+      for (const quality of ['Major', 'Minor', 'Diminished', 'Augmented']) {
+        for (const { frets } of getVoicingsForChord(root, quality, 99, 'triads', notes)) {
+          const [low, mid, high] = frets.flatMap((fret, i) => (fret === null ? [] : [open[i] + fret]));
+          expect(low < mid && mid < high && high - low < 12, `${root} ${quality} ${frets}`).toBe(true);
         }
       }
     }
-    expect(tooHigh).toEqual([]);
   });
 });

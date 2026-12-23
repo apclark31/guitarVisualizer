@@ -229,13 +229,11 @@ export function getScaleNotes(
  *
  * @param scaleInfo Scale information (should be 5-note pentatonic)
  * @param tuning Current tuning
- * @param anchorString Which string to use as anchor (0 = low E, 1 = A string). Default: 0
  * @returns Array of ScalePosition objects
  */
 export function getPentatonicPositions(
   scaleInfo: ScaleInfo,
-  tuning: readonly string[],
-  anchorString: number = 0
+  tuning: readonly string[]
 ): ScalePosition[] {
   const positions: ScalePosition[] = [];
   const numDegrees = scaleInfo.noteCount;
@@ -260,78 +258,11 @@ export function getPentatonicPositions(
   // Find which scale degree creates the best Position 1 (lowest practical position)
   const startingDegreeOffset = findBestStartingDegree(degreeData, tuning, [2, 5]);
 
-  // Get anchor string open note MIDI
-  const anchorOpenMidi = Note.midi(tuning[anchorString]) ?? 40;
-
-  // Pre-compute all scale notes on each string (frets 0-15 to have headroom)
-  const scaleNotesPerString: Array<Array<{ fret: number; degreeIndex: number }>> = [];
-  for (let stringIndex = 0; stringIndex < tuning.length; stringIndex++) {
-    const openMidi = Note.midi(tuning[stringIndex]);
-    if (openMidi === null) {
-      scaleNotesPerString.push([]);
-      continue;
-    }
-
-    const stringNotes: Array<{ fret: number; degreeIndex: number }> = [];
-    for (let fret = 0; fret <= Math.max(FRET_COUNT, 15); fret++) {
-      const noteChroma = (openMidi + fret) % 12;
-      const degreeIndex = degreeData.findIndex(d => d.chroma === noteChroma);
-      if (degreeIndex !== -1) {
-        stringNotes.push({ fret, degreeIndex });
-      }
-    }
-    scaleNotesPerString.push(stringNotes);
-  }
-
   // Generate each position
   for (let pos = 0; pos < numPositions; pos++) {
-    const positionNotes: HighlightedNote[] = [];
-
-    // This position starts from scale degree (startingDegreeOffset + pos) % numDegrees
     const startDegree = (startingDegreeOffset + pos) % numDegrees;
-
-    // Find where this starting degree falls on the anchor string (anchor fret)
-    const startChroma = degreeData[startDegree].chroma;
-    let anchorFret = 0;
-    for (let fret = 0; fret <= 12; fret++) {
-      if ((anchorOpenMidi + fret) % 12 === startChroma) {
-        anchorFret = fret;
-        break;
-      }
-    }
-
-    // For each string, select 2 notes starting from anchor fret going UP
-    // Traditional boxes span upward from the anchor position
-    for (let stringIndex = 0; stringIndex < tuning.length; stringIndex++) {
-      const stringNotes = scaleNotesPerString[stringIndex];
-      if (stringNotes.length === 0) continue;
-
-      // Find the first scale note at or above (anchor - 1) to allow slight flexibility
-      // Then take that note and the next one
-      const minFret = Math.max(0, anchorFret - 1);
-      const notesAtOrAbove = stringNotes.filter(n => n.fret >= minFret);
-
-      // Always take 2 notes per string for pentatonic/blues box patterns
-      // Blues is pentatonic-based: the b5 (blue note) appears naturally as one of the 2 notes
-      const selected = notesAtOrAbove.slice(0, 2);
-
-      // Only include notes within reasonable range (FRET_COUNT)
-      for (const note of selected) {
-        if (note.fret <= FRET_COUNT) {
-          const degree = degreeData[note.degreeIndex];
-          const isRoot = degree.chroma === rootChroma;
-
-          positionNotes.push({
-            stringIndex: stringIndex as StringIndex,
-            fret: note.fret,
-            note: degree.note,
-            interval: getIntervalLabel(degree.interval),
-            isRoot,
-            color: getIntervalColor(degree.interval),
-          });
-        }
-      }
-    }
+    const startFret = findStartingFretForDegree(degreeData[startDegree].chroma, tuning);
+    const positionNotes = getPositionShape(degreeData, tuning, startDegree, startFret, 2, rootChroma);
 
     const frets = positionNotes.map(n => n.fret);
     const minFret = frets.length > 0 ? Math.min(...frets) : 0;
@@ -348,26 +279,92 @@ export function getPentatonicPositions(
   return positions;
 }
 
-/**
- * Find the lowest fret where a specific pitch class occurs on a string,
- * starting from a minimum fret
- */
-function findNoteOnString(
-  targetChroma: number,
-  stringIndex: number,
-  tuning: readonly string[],
-  minFret: number
-): number | null {
-  const openMidi = Note.midi(tuning[stringIndex]);
-  if (openMidi === null) return null;
+/** Strings tuned closer than this climb the neck too fast at a full note count per string */
+const NARROW_STRING_GAP = 4;
 
-  // Search up to fret 15 to find the note
-  for (let fret = minFret; fret <= Math.max(FRET_COUNT, 15); fret++) {
-    if ((openMidi + fret) % 12 === targetChroma) {
-      return fret;
+/** Most frets the hand may move up when crossing between closely tuned strings */
+const MAX_CLIMB = 2;
+
+/**
+ * Walk up a scale from the lowest string, a few notes per string, so that each note
+ * is the very next one in the scale. Works from the real interval between strings,
+ * so the shape stays under one hand in any tuning.
+ *
+ * Two adjustments keep it playable outside evenly spaced tunings:
+ * - If the next note is lower than the next string can play, it stays on this string.
+ * - Between closely tuned strings, fewer notes are played before crossing.
+ *
+ * Frets may exceed the neck; callers trim to its length.
+ */
+function walkScaleAcrossStrings(
+  degreeData: ReadonlyArray<{ chroma: number }>,
+  tuning: readonly string[],
+  startDegree: number,
+  startFret: number,
+  notesPerString: number
+): Array<{ stringIndex: number; fret: number; degreeIndex: number }> {
+  const numDegrees = degreeData.length;
+  const openMidi = tuning.map(note => Note.midi(note) ?? 0);
+  const walked: Array<{ stringIndex: number; fret: number; degreeIndex: number }> = [];
+
+  const stepAfter = (degree: number): number =>
+    (degreeData[(degree + 1) % numDegrees].chroma - degreeData[degree].chroma + 12) % 12;
+
+  let degree = startDegree;
+  let fret = startFret;
+
+  for (let stringIndex = 0; stringIndex < tuning.length; stringIndex++) {
+    const isLastString = stringIndex === tuning.length - 1;
+    // Octave-strung tunings (Nashville) keep the familiar shapes, so ignore octaves
+    const gap = isLastString
+      ? 0
+      : (((openMidi[stringIndex + 1] - openMidi[stringIndex]) % 12) + 12) % 12;
+    const firstFret = fret;
+
+    for (let count = 1; ; count++) {
+      walked.push({ stringIndex, fret, degreeIndex: degree });
+      const nextFret = fret + stepAfter(degree);
+      const nextStringFret = nextFret - gap;
+      degree = (degree + 1) % numDegrees;
+
+      const isFull = count >= notesPerString;
+      const isClimbing =
+        gap < NARROW_STRING_GAP && nextStringFret - firstFret >= MAX_CLIMB;
+      const canCross = isLastString || nextStringFret >= 0;
+
+      if (canCross && (isFull || (isClimbing && !isLastString))) {
+        fret = nextStringFret;
+        break;
+      }
+      fret = nextFret;
     }
   }
-  return null;
+
+  return walked;
+}
+
+/** Build the highlighted notes for one position, trimmed to the length of the neck */
+function getPositionShape(
+  degreeData: ReadonlyArray<{ chroma: number; interval: string; note: string }>,
+  tuning: readonly string[],
+  startDegree: number,
+  startFret: number,
+  notesPerString: number,
+  rootChroma: number
+): HighlightedNote[] {
+  return walkScaleAcrossStrings(degreeData, tuning, startDegree, startFret, notesPerString)
+    .filter(({ fret }) => fret <= FRET_COUNT)
+    .map(({ stringIndex, fret, degreeIndex }) => {
+      const degree = degreeData[degreeIndex];
+      return {
+        stringIndex: stringIndex as StringIndex,
+        fret,
+        note: degree.note,
+        interval: getIntervalLabel(degree.interval),
+        isRoot: degree.chroma === rootChroma,
+        color: getIntervalColor(degree.interval),
+      };
+    });
 }
 
 /**
@@ -418,77 +415,11 @@ export function get3NPSPositions(
 
   // Generate each position
   for (let pos = 0; pos < numPositions; pos++) {
-    const positionNotes: HighlightedNote[] = [];
-
-    // This position starts from scale degree (startingDegreeOffset + pos) % numDegrees
-    // Position 1 (pos=0) uses startingDegreeOffset
-    // Position 2 (pos=1) uses startingDegreeOffset + 1, etc.
+    // Position 1 (pos=0) uses startingDegreeOffset, Position 2 uses the next degree, etc.
     const startDegree = (startingDegreeOffset + pos) % numDegrees;
-    let currentDegreeIndex = startDegree;
+    const startFret = findStartingFretForDegree(degreeData[startDegree].chroma, tuning);
 
-    // Find where this starting degree falls on the low E string
-    const firstDegreeChroma = degreeData[currentDegreeIndex].chroma;
-    const referenceFret = findStartingFretForDegree(firstDegreeChroma, tuning);
-
-    // Process each string from low E (0) to high E (5)
-    for (let stringIndex = 0; stringIndex < tuning.length; stringIndex++) {
-      // Determine minimum fret to search from for this string
-      // For first string, use reference fret
-      // For subsequent strings, account for the pitch difference between strings
-      let searchMinFret: number;
-
-      if (stringIndex === 0) {
-        searchMinFret = Math.max(0, referenceFret);
-      } else {
-        // When moving to a higher-pitched string, we typically go BACK on frets
-        // Standard tuning intervals: E-A(5), A-D(5), D-G(5), G-B(4), B-E(5)
-        const prevStringLastNote = positionNotes
-          .filter(n => n.stringIndex === stringIndex - 1)
-          .sort((a, b) => b.fret - a.fret)[0];
-
-        if (prevStringLastNote) {
-          // Go back ~4-5 frets to account for string pitch difference
-          // But also account for the semitone gap between last note and next note
-          const prevDegreeIndex = (currentDegreeIndex - 1 + numDegrees) % numDegrees;
-          const prevChroma = degreeData[prevDegreeIndex].chroma;
-          const nextChroma = degreeData[currentDegreeIndex % numDegrees].chroma;
-          const semitonesUp = (nextChroma - prevChroma + 12) % 12;
-
-          // String pitch difference is typically 5 semitones (4 for G-B)
-          const stringGap = stringIndex === 4 ? 4 : 5; // G(3) to B(4) is only 4 semitones
-
-          searchMinFret = Math.max(0, prevStringLastNote.fret + semitonesUp - stringGap);
-        } else {
-          searchMinFret = Math.max(0, referenceFret - 2);
-        }
-      }
-
-      // Find the 3 consecutive scale degrees on this string
-      for (let noteNum = 0; noteNum < 3; noteNum++) {
-        const degreeIndex = currentDegreeIndex % numDegrees;
-        const degree = degreeData[degreeIndex];
-
-        const fret = findNoteOnString(degree.chroma, stringIndex, tuning, searchMinFret);
-
-        if (fret !== null && fret <= FRET_COUNT) {
-          const isRoot = degree.chroma === rootChroma;
-
-          positionNotes.push({
-            stringIndex: stringIndex as StringIndex,
-            fret,
-            note: degree.note,
-            interval: getIntervalLabel(degree.interval),
-            isRoot,
-            color: getIntervalColor(degree.interval),
-          });
-
-          // Next note on this string must be at a higher fret
-          searchMinFret = fret + 1;
-        }
-
-        currentDegreeIndex++;
-      }
-    }
+    const positionNotes = getPositionShape(degreeData, tuning, startDegree, startFret, 3, rootChroma);
 
     // Calculate fret range
     const frets = positionNotes.map(n => n.fret);

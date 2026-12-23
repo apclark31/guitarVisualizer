@@ -8,7 +8,7 @@
 import { Note } from '@tonaljs/tonal';
 import { findChord, type ChordsDbPosition } from '../data/chords-db';
 import { getBestVoicings, solveTriadVoicings } from './chord-solver';
-import { FRET_COUNT, STANDARD_TUNING } from '../config/constants';
+import { FRET_COUNT, MAX_HAND_SPAN, STANDARD_TUNING } from '../config/constants';
 import { areEnharmonic } from '../../../shared/lib';
 import type { ChordVoicing, FretNumber, VoicingFilterType } from '../types';
 
@@ -213,7 +213,8 @@ function adaptVoicingToTuning(
 
     // Calculate the fret adjustment needed
     // If target tuning is lower (e.g., Drop D), we need higher frets
-    const adjustment = standardMidi - targetMidi;
+    // Whole octaves are ignored so octave-strung tunings (Nashville) keep their shapes
+    const adjustment = (standardMidi - targetMidi) % 12;
     const newFret = fret + adjustment;
 
     // Skip shapes that would run off the neck
@@ -223,6 +224,13 @@ function adaptVoicingToTuning(
     }
 
     adaptedFrets.push(newFret as FretNumber);
+  }
+
+  // Strings shift by different amounts and open strings become fretted, so a
+  // comfortable shape can end up out of reach
+  const fretted = adaptedFrets.filter((fret): fret is number => fret !== null && fret > 0);
+  if (fretted.length > 0 && Math.max(...fretted) - Math.min(...fretted) > MAX_HAND_SPAN) {
+    return null;
   }
 
   // Recalculate voicing metadata with adapted frets
