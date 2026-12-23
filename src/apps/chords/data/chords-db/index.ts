@@ -1,10 +1,12 @@
 /**
  * chords-db data loader and exports
  * Provides access to guitar chord voicing database
+ *
+ * guitar.min.json is generated from guitar.json by scripts/build-chords-db.mjs
  */
 
 import type { ChordsDbData, ChordsDbChord, ChordsDbPosition } from './types';
-import guitarData from './guitar.json';
+import guitarData from './guitar.min.json';
 
 // Cast the imported JSON to our typed interface
 export const chordsDb = guitarData as ChordsDbData;
@@ -58,18 +60,4 @@ export function findChord(root: string, suffix: string): ChordsDbChord | undefin
   }
 
   return chords.find(chord => chord.suffix === suffix);
-}
-
-/**
- * Get all available suffixes in the database
- */
-export function getAvailableSuffixes(): string[] {
-  return chordsDb.suffixes;
-}
-
-/**
- * Get all available keys in the database
- */
-export function getAvailableKeys(): string[] {
-  return chordsDb.keys;
 }
