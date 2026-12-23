@@ -12,6 +12,7 @@ import type { LibraryTab } from '../../../../shared/components/LibrarySheet';
 
 interface UseHarmonyLibraryTabsOptions {
   onInsertChord: (root: string, quality: string) => void;
+  playNotes: (notes: string[]) => Promise<void>;
   onSelectTuning: (tuning: string[], name: string) => void;
   activePresetId: string | null;
   onSelectPreset: (presetId: string) => void;
@@ -19,6 +20,7 @@ interface UseHarmonyLibraryTabsOptions {
 
 export function useHarmonyLibraryTabs({
   onInsertChord,
+  playNotes,
   onSelectTuning,
   activePresetId,
   onSelectPreset,
@@ -27,7 +29,7 @@ export function useHarmonyLibraryTabs({
     {
       id: 'library',
       label: 'Chords',
-      render: () => <HarmonyChordPanel onInsert={onInsertChord} />,
+      render: () => <HarmonyChordPanel onInsert={onInsertChord} playNotes={playNotes} />,
     },
     {
       id: 'presets',

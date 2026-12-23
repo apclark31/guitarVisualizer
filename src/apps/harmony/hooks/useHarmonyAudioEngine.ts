@@ -4,6 +4,7 @@
  * Wraps useSamplerEngine with progression-specific playback:
  * - playProgression: plays chords sequentially with tempo control
  * - playChord: plays a single chord (for preview)
+ * - playNote / playNotes: previews for the Library panels
  * - stopProgression: stops playback and clears timers
  */
 
@@ -41,21 +42,17 @@ function getNotesForChord(chord: ProgressionChord): string[] {
 }
 
 export function useHarmonyAudioEngine() {
-  const { samplerRef, isLoaded, stopAll, startAudio } = useSamplerEngine();
+  const { samplerRef, isLoaded, playNote, stopAll, startAudio } = useSamplerEngine();
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
-  /** Play a single chord as a strum */
-  const playChord = useCallback(async (chord: ProgressionChord) => {
+  /** Strum an array of notes, low to high */
+  const playNotes = useCallback(async (notes: string[]) => {
     await startAudio();
-    if (!samplerRef.current || !isLoaded) return;
-
-    const notes = getNotesForChord(chord);
-    if (notes.length === 0) return;
+    if (!samplerRef.current || !isLoaded || notes.length === 0) return;
 
     const now = samplerRef.current.now();
     samplerRef.current.releaseAll();
 
-    // Strum: low to high
     notes.forEach((note, index) => {
       samplerRef.current?.triggerAttackRelease(
         note,
@@ -64,6 +61,12 @@ export function useHarmonyAudioEngine() {
       );
     });
   }, [isLoaded, startAudio, samplerRef]);
+
+  /** Play a single chord as a strum */
+  const playChord = useCallback(
+    (chord: ProgressionChord) => playNotes(getNotesForChord(chord)),
+    [playNotes]
+  );
 
   /** Stop all playback and clear timers */
   const stopProgression = useCallback(() => {
@@ -123,6 +126,8 @@ export function useHarmonyAudioEngine() {
   return {
     isLoaded,
     startAudio,
+    playNote,
+    playNotes,
     playChord,
     playProgression,
     stopProgression,

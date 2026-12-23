@@ -9,9 +9,10 @@ import { useSharedStore } from '../../../../shared/store';
 
 interface HarmonyChordPanelProps {
   onInsert: (root: string, quality: string) => void;
+  playNotes: (notes: string[]) => Promise<void>;
 }
 
-export function HarmonyChordPanel({ onInsert }: HarmonyChordPanelProps) {
+export function HarmonyChordPanel({ onInsert, playNotes }: HarmonyChordPanelProps) {
   const { closeLibrary } = useSharedStore();
 
   const handleInsert = (root: string, quality: string) => {
@@ -19,5 +20,5 @@ export function HarmonyChordPanel({ onInsert }: HarmonyChordPanelProps) {
     closeLibrary();
   };
 
-  return <HarmonyChordPicker onInsert={handleInsert} />;
+  return <HarmonyChordPicker onInsert={handleInsert} playNotes={playNotes} />;
 }

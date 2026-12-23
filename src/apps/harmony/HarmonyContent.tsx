@@ -56,7 +56,7 @@ export function HarmonyContent() {
   } = useHarmonyStore();
 
   // Audio engine
-  const { isLoaded, startAudio, playProgression, stopProgression, playChord } =
+  const { isLoaded, startAudio, playProgression, stopProgression, playChord, playNote, playNotes } =
     useHarmonyAudioEngine();
 
   // Set document title
@@ -165,6 +165,7 @@ export function HarmonyContent() {
   // Library tabs
   const harmonyTabs = useHarmonyLibraryTabs({
     onInsertChord: handleInsertCustom,
+    playNotes,
     onSelectTuning: handleTuningSelect,
     activePresetId,
     onSelectPreset: loadPreset,
@@ -309,7 +310,7 @@ export function HarmonyContent() {
         </div>
       </div>
 
-      <LibrarySheetProvider playNote={async () => {}} isAudioLoaded={isLoaded}>
+      <LibrarySheetProvider playNote={playNote} isAudioLoaded={isLoaded}>
         <LibrarySheet tabs={harmonyTabs} />
       </LibrarySheetProvider>
     </div>

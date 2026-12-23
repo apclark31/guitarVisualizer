@@ -9,8 +9,6 @@ import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useSharedStore } from '../../../../shared/store';
 import { CHORD_FAMILIES, FAMILY_TO_TYPES, getDiatonicChords } from '../../../chords/config/constants';
 import { getVoicingsForChord } from '../../../chords/lib/chord-data';
-import { useSamplerEngine } from '../../../../shared/hooks/useSamplerEngine';
-import { PLAYBACK_TIMING } from '../../../../shared/config/constants';
 import { Note } from '@tonaljs/tonal';
 import type { ChordFamily } from '../../../chords/types';
 import styles from './HarmonyChordPicker.module.css';
@@ -35,11 +33,11 @@ type PickerScope = 'inKey' | 'all';
 
 interface HarmonyChordPickerProps {
   onInsert: (root: string, quality: string) => void;
+  playNotes: (notes: string[]) => Promise<void>;
 }
 
-export function HarmonyChordPicker({ onInsert }: HarmonyChordPickerProps) {
+export function HarmonyChordPicker({ onInsert, playNotes }: HarmonyChordPickerProps) {
   const { tuning, keyContext } = useSharedStore();
-  const { samplerRef, isLoaded, startAudio } = useSamplerEngine();
 
   const [scope, setScope] = useState<PickerScope>(keyContext ? 'inKey' : 'all');
   const [selectedRoot, setSelectedRoot] = useState('C');
@@ -146,10 +144,7 @@ export function HarmonyChordPicker({ onInsert }: HarmonyChordPickerProps) {
   }, [selectedType]);
 
   // Preview: play the selected chord
-  const handlePreview = useCallback(async () => {
-    await startAudio();
-    if (!samplerRef.current || !isLoaded) return;
-
+  const handlePreview = useCallback(() => {
     const voicings = getVoicingsForChord(selectedRoot, selectedType, 1, 'all', tuning);
     if (voicings.length === 0) return;
 
@@ -165,18 +160,8 @@ export function HarmonyChordPicker({ onInsert }: HarmonyChordPickerProps) {
       }
     }
 
-    if (notes.length === 0) return;
-
-    const now = samplerRef.current.now();
-    samplerRef.current.releaseAll();
-    notes.forEach((note, index) => {
-      samplerRef.current?.triggerAttackRelease(
-        note,
-        PLAYBACK_TIMING.NOTE_DURATION,
-        now + index * PLAYBACK_TIMING.STRUM_DELAY
-      );
-    });
-  }, [selectedRoot, selectedType, tuning, isLoaded, startAudio, samplerRef]);
+    playNotes(notes);
+  }, [selectedRoot, selectedType, tuning, playNotes]);
 
   // Insert: add chord to progression
   const handleInsert = useCallback(() => {
