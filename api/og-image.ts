@@ -3,7 +3,9 @@ import { createElement as h } from 'react';
 import { decodeNoteFromUrl } from '../src/shared/lib/url-notes';
 import { decodeTuningFromUrl, STANDARD_TUNING } from '../src/shared/config/constants';
 
-export const config = { runtime: 'edge' };
+// One region, so drawing a picture when a link is copied also warms the function
+// that Slack and others will hit a moment later
+export const config = { runtime: 'edge', regions: ['iad1'] };
 
 const NOTE_CHROMAS: Record<string, number> = {
   'C': 0, 'C#': 1, 'Db': 1, 'D': 2, 'D#': 3, 'Eb': 3,

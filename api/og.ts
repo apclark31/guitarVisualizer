@@ -1,3 +1,4 @@
+import { previewImagePath } from '../src/shared/lib/link-preview';
 import { decodeNoteFromUrl } from '../src/shared/lib/url-notes';
 
 export const config = { runtime: 'edge' };
@@ -48,15 +49,6 @@ function buildCanonicalUrl(pathname: string, params: URLSearchParams): string {
   const clean = new URLSearchParams(params);
   clean.delete('_app');
   return `https://fretatlas.com${pathname}?${clean.toString()}`;
-}
-
-function buildOgImageUrl(params: URLSearchParams): string {
-  const clean = new URLSearchParams();
-  for (const key of ['r', 's', 'q', 'k', 't']) {
-    const val = params.get(key);
-    if (val) clean.set(key, val);
-  }
-  return `https://fretatlas.com/api/og-image?${clean.toString()}`;
 }
 
 function buildMeta(params: URLSearchParams, pathname: string) {
@@ -138,7 +130,7 @@ export default async function handler(request: Request) {
   const htmlResponse = await fetch(new URL('/index.html', url.origin));
   let html = await htmlResponse.text();
 
-  const imageUrl = buildOgImageUrl(url.searchParams);
+  const imageUrl = `https://fretatlas.com${previewImagePath(url.searchParams)}`;
 
   html = html.replace(
     /<title>[^<]*<\/title>/,

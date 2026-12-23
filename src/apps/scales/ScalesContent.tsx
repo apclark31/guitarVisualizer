@@ -24,6 +24,7 @@ import { getNoteAtPosition } from '../../shared/lib';
 import { COLORS } from '../../shared/config/theme';
 import { Note } from '@tonaljs/tonal';
 import { decodeNoteFromUrl, encodeNoteForUrl } from '../../shared/lib/url-notes';
+import { warmLinkPreview } from '../../shared/lib/link-preview';
 import styles from './ScalesContent.module.css';
 
 // Empty guitar state for display-only mode
@@ -252,6 +253,7 @@ export function ScalesContent() {
     const url = `${window.location.origin}${window.location.pathname}?${params.toString()}`;
 
     try {
+      warmLinkPreview(url);
       await navigator.clipboard.writeText(url);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);

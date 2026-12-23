@@ -20,6 +20,7 @@ import { useHarmonyLibraryTabs } from './components/library/useHarmonyLibraryTab
 import { getPresetById } from './config/presets';
 import { PositionNav } from '../../shared/components/PositionNav/PositionNav';
 import { decodeKeyFromUrl, encodeKeyForUrl } from '../chords/config/constants';
+import { warmLinkPreview } from '../../shared/lib/link-preview';
 import styles from './HarmonyContent.module.css';
 
 export function HarmonyContent() {
@@ -130,6 +131,7 @@ export function HarmonyContent() {
     }
 
     const url = `${window.location.origin}/harmony/?${params.toString()}`;
+    warmLinkPreview(url);
     navigator.clipboard.writeText(url);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);

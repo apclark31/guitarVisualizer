@@ -20,6 +20,7 @@ import { decodeTuningFromUrl, decodeKeyFromUrl, encodeTuningForUrl, encodeKeyFor
 import { getChordIntervalEntries } from '../../shared/lib/interval-map-utils';
 import { decodeNoteFromUrl, encodeNoteForUrl } from '../../shared/lib/url-notes';
 import type { StringIndex, GuitarStringState, TuningChangeMode } from './types';
+import { warmLinkPreview } from '../../shared/lib/link-preview';
 import styles from './ChordsContent.module.css';
 
 export function ChordsContent() {
@@ -114,6 +115,7 @@ export function ChordsContent() {
     const url = `${window.location.origin}${window.location.pathname}?${params.toString()}`;
 
     try {
+      warmLinkPreview(url);
       await navigator.clipboard.writeText(url);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
