@@ -5,7 +5,7 @@
  * Tours are lazily initialized and shared across components.
  */
 
-import { createContext, useContext, useCallback, useState, useEffect, type ReactNode } from 'react';
+import { createContext, useContext, useCallback, useState, type ReactNode } from 'react';
 import { type Tour } from 'shepherd.js';
 import { createChordCompassTour } from './tours/chordCompassTour';
 import './styles/tour.css';
@@ -24,6 +24,23 @@ const TOUR_SEEN_KEYS = {
   scaleSage: 'fretAtlas_hasSeenTour_SS',
 } as const;
 
+function readTourSeen(tourId: keyof typeof TOUR_SEEN_KEYS): boolean {
+  try {
+    return localStorage.getItem(TOUR_SEEN_KEYS[tourId]) === 'true';
+  } catch {
+    // localStorage not available - treat as seen so we never nag on every visit
+    return true;
+  }
+}
+
+function writeTourSeen(tourId: keyof typeof TOUR_SEEN_KEYS): void {
+  try {
+    localStorage.setItem(TOUR_SEEN_KEYS[tourId], 'true');
+  } catch {
+    // localStorage not available
+  }
+}
+
 interface TourProviderProps {
   children: ReactNode;
 }
@@ -31,13 +48,7 @@ interface TourProviderProps {
 export function TourProvider({ children }: TourProviderProps) {
   const [chordCompassTour, setChordCompassTour] = useState<Tour | null>(null);
   const [isActive, setIsActive] = useState(false);
-  const [hasSeenChordCompassTour, setHasSeenChordCompassTour] = useState(true); // Default true to avoid flash
-
-  // Check localStorage on mount
-  useEffect(() => {
-    const seen = localStorage.getItem(TOUR_SEEN_KEYS.chordCompass) === 'true';
-    setHasSeenChordCompassTour(seen);
-  }, []);
+  const [hasSeenChordCompassTour, setHasSeenChordCompassTour] = useState(() => readTourSeen('chordCompass'));
 
   // Initialize Chord Compass tour lazily
   const getChordCompassTour = useCallback(() => {
@@ -49,13 +60,13 @@ export function TourProvider({ children }: TourProviderProps) {
     tour.on('start', () => setIsActive(true));
     tour.on('complete', () => {
       setIsActive(false);
-      localStorage.setItem(TOUR_SEEN_KEYS.chordCompass, 'true');
+      writeTourSeen('chordCompass');
       setHasSeenChordCompassTour(true);
     });
     tour.on('cancel', () => {
       setIsActive(false);
       // Also mark as seen if cancelled - user chose to skip
-      localStorage.setItem(TOUR_SEEN_KEYS.chordCompass, 'true');
+      writeTourSeen('chordCompass');
       setHasSeenChordCompassTour(true);
     });
 
@@ -70,7 +81,7 @@ export function TourProvider({ children }: TourProviderProps) {
   }, [getChordCompassTour]);
 
   const markTourSeen = useCallback((tourId: 'chordCompass' | 'scaleSage') => {
-    localStorage.setItem(TOUR_SEEN_KEYS[tourId], 'true');
+    writeTourSeen(tourId);
     if (tourId === 'chordCompass') {
       setHasSeenChordCompassTour(true);
     }

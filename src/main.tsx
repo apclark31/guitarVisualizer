@@ -2,6 +2,7 @@ import { StrictMode, Suspense, lazy, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { TourProvider } from './shared/tour';
+import { ErrorBoundary } from './shared/components/ErrorBoundary/ErrorBoundary';
 import { AppShell } from './shared/components/layout/AppShell';
 import './index.css';
 
@@ -55,24 +56,26 @@ function AppLoading() {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <BrowserRouter>
-      <CanonicalURL />
-      <TourProvider>
-        <Suspense fallback={<AppLoading />}>
-          <Routes>
-            <Route path="/" element={<HomepageApp />} />
-            <Route element={<AppShell />}>
-              <Route path="/chords/*" element={<ChordsContent />} />
-              <Route path="/scales/*" element={<ScalesContent />} />
-              <Route path="/harmony/*" element={<HarmonyContent />} />
-            </Route>
-            {/* Legacy redirects */}
-            <Route path="/chordcompass/*" element={<Navigate to="/chords/" replace />} />
-            <Route path="/scalesage/*" element={<Navigate to="/scales/" replace />} />
-            <Route path="*" element={<Navigate to="/chords/" replace />} />
-          </Routes>
-        </Suspense>
-      </TourProvider>
-    </BrowserRouter>
+    <ErrorBoundary>
+      <BrowserRouter>
+        <CanonicalURL />
+        <TourProvider>
+          <Suspense fallback={<AppLoading />}>
+            <Routes>
+              <Route path="/" element={<HomepageApp />} />
+              <Route element={<AppShell />}>
+                <Route path="/chords/*" element={<ChordsContent />} />
+                <Route path="/scales/*" element={<ScalesContent />} />
+                <Route path="/harmony/*" element={<HarmonyContent />} />
+              </Route>
+              {/* Legacy redirects */}
+              <Route path="/chordcompass/*" element={<Navigate to="/chords/" replace />} />
+              <Route path="/scalesage/*" element={<Navigate to="/scales/" replace />} />
+              <Route path="*" element={<Navigate to="/chords/" replace />} />
+            </Routes>
+          </Suspense>
+        </TourProvider>
+      </BrowserRouter>
+    </ErrorBoundary>
   </StrictMode>,
 );
