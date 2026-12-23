@@ -51,13 +51,13 @@ export function isIOS(): boolean {
 }
 
 /**
- * Create the channel tag exactly as unmute.js does
+ * Create the channel tag (based on unmute.js)
  */
 function createChannelTag(): HTMLAudioElement {
-  // Create via innerHTML as unmute.js does
-  const tmp = document.createElement('div');
-  tmp.innerHTML = "<audio x-webkit-airplay='deny'></audio>";
-  const audio = tmp.children.item(0) as HTMLAudioElement;
+  // Use createElement, not innerHTML as unmute.js does: innerHTML moves the element
+  // out of a temporary fragment, which Chrome treats as removal and aborts play()
+  const audio = document.createElement('audio');
+  audio.setAttribute('x-webkit-airplay', 'deny');
 
   audio.controls = false;
   audio.disableRemotePlayback = true;
