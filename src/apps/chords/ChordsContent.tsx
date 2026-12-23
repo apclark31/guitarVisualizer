@@ -18,6 +18,7 @@ import { LibrarySheet, LibrarySheetProvider } from '../../shared/components/Libr
 import { useChordLibraryTabs } from './components/library/useChordLibraryTabs';
 import { decodeTuningFromUrl, decodeKeyFromUrl, encodeTuningForUrl, encodeKeyForUrl } from './config/constants';
 import { getChordIntervalEntries } from '../../shared/lib/interval-map-utils';
+import { decodeNoteFromUrl, encodeNoteForUrl } from '../../shared/lib/url-notes';
 import type { StringIndex, GuitarStringState, TuningChangeMode } from './types';
 import styles from './ChordsContent.module.css';
 
@@ -99,7 +100,7 @@ export function ChordsContent() {
     }
 
     if (targetRoot && targetQuality) {
-      params.set('r', targetRoot);
+      params.set('r', encodeNoteForUrl(targetRoot));
       params.set('q', targetQuality);
       if (!isCustomShape && currentVoicingIndex >= 0) {
         params.set('v', currentVoicingIndex.toString());
@@ -176,7 +177,7 @@ export function ChordsContent() {
         guitarState,
         tuning,
         tuningName,
-        root: rootParam || undefined,
+        root: rootParam ? decodeNoteFromUrl(rootParam) : undefined,
         quality: qualityParam || undefined,
         voicingIndex: isNaN(voicingIndex as number) ? undefined : voicingIndex,
         keyContext: keyContext || undefined,

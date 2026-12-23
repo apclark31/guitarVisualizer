@@ -1,5 +1,6 @@
 import { ImageResponse } from '@vercel/og';
 import { createElement as h } from 'react';
+import { decodeNoteFromUrl } from '../src/shared/lib/url-notes';
 
 export const config = { runtime: 'edge' };
 
@@ -154,7 +155,7 @@ function buildFretboard(notes: FretNote[]) {
 
 export default async function handler(request: Request) {
   const url = new URL(request.url);
-  const root = url.searchParams.get('r');
+  const root = decodeNoteFromUrl(url.searchParams.get('r') ?? '');
   const scaleSlug = url.searchParams.get('s');
   const quality = url.searchParams.get('q');
   const key = url.searchParams.get('k');
@@ -172,7 +173,7 @@ export default async function handler(request: Request) {
     title = `${root} ${quality}`;
     subtitle = 'Interactive chord voicings, intervals & audio playback';
   } else if (key) {
-    const keyRoot = key.replace(/maj|min/i, '').toUpperCase();
+    const keyRoot = decodeNoteFromUrl(key.replace(/maj|min/i, ''));
     const keyType = key.toLowerCase().includes('min') ? 'Minor' : 'Major';
     title = `Progression in ${keyRoot} ${keyType}`;
     subtitle = 'Build and play chord progressions with interactive playback';

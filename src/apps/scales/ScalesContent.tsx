@@ -23,6 +23,7 @@ import { decodeTuningFromUrl, encodeTuningForUrl } from '../../shared/config/con
 import { getNoteAtPosition } from '../../shared/lib';
 import { COLORS } from '../../shared/config/theme';
 import { Note } from '@tonaljs/tonal';
+import { decodeNoteFromUrl, encodeNoteForUrl } from '../../shared/lib/url-notes';
 import styles from './ScalesContent.module.css';
 
 // Empty guitar state for display-only mode
@@ -102,7 +103,7 @@ export function ScalesContent() {
 
     const root = params.get('r');
     if (root) {
-      useScaleStore.getState().setScaleRoot(root);
+      useScaleStore.getState().setScaleRoot(decodeNoteFromUrl(root));
     }
 
     const type = params.get('s') as ScaleType | null;
@@ -237,7 +238,7 @@ export function ScalesContent() {
     if (!scaleRoot || !scaleType) return;
 
     const params = new URLSearchParams();
-    params.set('r', scaleRoot);
+    params.set('r', encodeNoteForUrl(scaleRoot));
     params.set('s', scaleType);
     if (currentPosition !== 1) {
       params.set('p', currentPosition.toString());

@@ -40,6 +40,15 @@ describe('api/og', () => {
     expect(html).toContain('<title>C $&#39;$`$&amp; | Fret Atlas</title>');
   });
 
+  it.each([
+    [{ _app: 'chords', r: 'Fs', q: 'Major' }, 'F# Major'],
+    [{ _app: 'scales', r: 'Cs', s: 'major' }, 'C# Ionian (Major)'],
+    [{ _app: 'harmony', k: 'Fsmin' }, 'Chord Progression in F# Minor'],
+    [{ _app: 'harmony', k: 'Bbmaj' }, 'Chord Progression in Bb Major'],
+  ])('names sharps and flats correctly for %o', async (params, title) => {
+    expect(await render(params)).toContain(`<title>${title} | Fret Atlas</title>`);
+  });
+
   it('renders normal titles and metadata', async () => {
     const html = await render({ _app: 'chords', r: 'F#', q: 'Minor 7' });
     expect(html).toContain('<title>F# Minor 7 | Fret Atlas</title>');

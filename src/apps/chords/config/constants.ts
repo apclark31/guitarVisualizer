@@ -2,6 +2,7 @@
 // Re-exports shared constants and adds chord-specific ones
 
 // Import for local use
+import { decodeNoteFromUrl, encodeNoteForUrl } from '../../../shared/lib/url-notes';
 import { CHROMATIC_NOTES as SHARED_CHROMATIC_NOTES } from '../../../shared/config/constants';
 
 // Re-export all shared constants
@@ -260,20 +261,21 @@ export function getDiatonicChords(keyRoot: string, keyType: KeyType): DiatonicCh
   });
 }
 
-/** Encode key for URL (e.g., "C major" -> "Cmaj", "A minor" -> "Amin") */
+/** Encode key for URL (e.g., "C major" -> "Cmaj", "F# minor" -> "Fsmin") */
 export function encodeKeyForUrl(root: string, type: KeyType): string {
   const typeAbbrev = type === 'major' ? 'maj' : 'min';
-  return `${root}${typeAbbrev}`;
+  return `${encodeNoteForUrl(root)}${typeAbbrev}`;
 }
 
 /** Decode key from URL (e.g., "Cmaj" -> { root: "C", type: "major" }) */
 export function decodeKeyFromUrl(value: string): { root: string; type: KeyType } | null {
   if (!value) return null;
 
-  const match = value.match(/^([A-G][#b]?)(maj|min)$/);
+  const match = value.match(/^([A-G][#sb]?)(maj|min)$/);
   if (!match) return null;
 
-  const [, root, typeAbbrev] = match;
+  const [, encodedRoot, typeAbbrev] = match;
+  const root = decodeNoteFromUrl(encodedRoot);
   const type: KeyType = typeAbbrev === 'maj' ? 'major' : 'minor';
 
   // Validate the key exists in our options

@@ -1,3 +1,5 @@
+import { decodeNoteFromUrl } from '../src/shared/lib/url-notes';
+
 export const config = { runtime: 'edge' };
 
 function formatSlug(slug: string): string {
@@ -58,7 +60,7 @@ function buildOgImageUrl(params: URLSearchParams): string {
 }
 
 function buildMeta(params: URLSearchParams, pathname: string) {
-  const root = params.get('r');
+  const root = decodeNoteFromUrl(params.get('r') ?? '');
 
   if (pathname.startsWith('/scales') && root) {
     const scaleSlug = params.get('s');
@@ -81,7 +83,7 @@ function buildMeta(params: URLSearchParams, pathname: string) {
   if (pathname.startsWith('/harmony')) {
     const key = params.get('k');
     if (key) {
-      const keyRoot = key.replace(/maj|min/i, '').toUpperCase();
+      const keyRoot = decodeNoteFromUrl(key.replace(/maj|min/i, ''));
       const keyType = key.toLowerCase().includes('min') ? 'Minor' : 'Major';
       return {
         title: `Chord Progression in ${keyRoot} ${keyType} | Fret Atlas`,
