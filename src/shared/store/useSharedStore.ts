@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { PlaybackMode, Instrument, KeyContext, Handedness } from '../types';
+import type { PlaybackMode, Instrument, KeyContext, Handedness, NeckView } from '../types';
 import { STANDARD_TUNING } from '../config/constants';
 
 const HANDEDNESS_STORAGE_KEY = 'fret-atlas-handedness';
@@ -10,6 +10,18 @@ function getInitialHandedness(): Handedness {
   } catch {
     // localStorage not available
     return 'right';
+  }
+}
+
+const NECK_VIEW_STORAGE_KEY = 'fret-atlas-neck-view';
+
+function getInitialNeckView(): NeckView | null {
+  try {
+    const stored = localStorage.getItem(NECK_VIEW_STORAGE_KEY);
+    return stored === 'fit' || stored === 'scroll' ? stored : null;
+  } catch {
+    // localStorage not available
+    return null;
   }
 }
 
@@ -31,6 +43,10 @@ export interface SharedState {
   // Fretboard orientation (display only, persisted to localStorage)
   handedness: Handedness;
   toggleHandedness: () => void;
+
+  // Neck size (persisted). null until chosen: fits on desktop, scrolls on phones
+  neckView: NeckView | null;
+  setNeckView: (view: NeckView) => void;
 
   // Tuning Actions
   setTuning: (tuning: string[], name: string) => void;
@@ -79,6 +95,17 @@ export const useSharedStore = create<SharedState>((set, get) => ({
     set({ handedness });
     try {
       localStorage.setItem(HANDEDNESS_STORAGE_KEY, handedness);
+    } catch {
+      // localStorage not available
+    }
+  },
+
+  // Neck size
+  neckView: getInitialNeckView(),
+  setNeckView: (neckView: NeckView) => {
+    set({ neckView });
+    try {
+      localStorage.setItem(NECK_VIEW_STORAGE_KEY, neckView);
     } catch {
       // localStorage not available
     }

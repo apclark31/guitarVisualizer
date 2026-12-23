@@ -20,9 +20,8 @@
 
 .fretboardSvg {
   display: block;
-  width: 100%;
   height: auto;
-  min-width: 700px; /* Minimum for readability, triggers scroll on small screens */
+  /* Width and min-width are set inline from the fret count and neck view */
 }
 
 .clickArea {
@@ -79,6 +78,34 @@
 /* Scroll hint gradient overlay */
 .scrollHint {
   display: none;
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 40px;
+  background: linear-gradient(
+    to right,
+    transparent,
+    rgba(9, 9, 11, 0.9)
+  );
+  pointer-events: none;
+  border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
+}
+
+/* Left-handed: higher frets are off the left edge */
+.scrollHintLeft {
+  right: auto;
+  left: 0;
+  background: linear-gradient(
+    to left,
+    transparent,
+    rgba(9, 9, 11, 0.9)
+  );
+  border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+}
+
+.scroll .scrollHint {
+  display: block;
 }
 
 /* Mobile styles */
@@ -91,33 +118,22 @@
   /* Show scroll hint on mobile */
   .scrollHint {
     display: block;
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    width: 40px;
-    background: linear-gradient(
-      to right,
-      transparent,
-      rgba(9, 9, 11, 0.9)
-    );
-    pointer-events: none;
-    border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
-  }
-
-  /* Left-handed: higher frets are off the left edge */
-  .scrollHintLeft {
-    right: auto;
-    left: 0;
-    background: linear-gradient(
-      to left,
-      transparent,
-      rgba(9, 9, 11, 0.9)
-    );
-    border-radius: var(--radius-lg) 0 0 var(--radius-lg);
   }
 
   .scrollHintScrolled {
     display: none;
+  }
+}
+
+/* Every fret is on screen, so there is nothing to scroll to */
+.fit .scrollHint {
+  display: none;
+}
+
+/* Scroll view on desktop: a mouse needs a visible scrollbar */
+@media (min-width: 768px) {
+  .scroll .fretboardContainer {
+    scrollbar-width: thin;
+    scrollbar-color: var(--outline) transparent;
   }
 }

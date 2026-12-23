@@ -24,6 +24,9 @@ export type DisplayMode = 'notes' | 'intervals';
 /** Fretboard orientation: 'left' mirrors the neck so the nut is on the right */
 export type Handedness = 'right' | 'left';
 
+/** How the neck fits the screen: shrink to show every fret, or keep it large and scroll */
+export type NeckView = 'fit' | 'scroll';
+
 /** Interval type for color coding */
 export type IntervalType = 'root' | 'third' | 'fifth' | 'seventh' | 'extension';
 

@@ -20,6 +20,7 @@ import { decodeTuningFromUrl, decodeKeyFromUrl, encodeTuningForUrl, encodeKeyFor
 import { getChordIntervalEntries } from '../../shared/lib/interval-map-utils';
 import { decodeNoteFromUrl, encodeNoteForUrl } from '../../shared/lib/url-notes';
 import type { StringIndex, GuitarStringState, TuningChangeMode } from './types';
+import { FRET_COUNT } from '../../shared/config/constants';
 import { warmLinkPreview } from '../../shared/lib/link-preview';
 import styles from './ChordsContent.module.css';
 
@@ -156,7 +157,7 @@ export function ChordsContent() {
           stringIndex >= 0 &&
           stringIndex <= 5 &&
           fret >= 0 &&
-          fret <= 24
+          fret <= FRET_COUNT
         ) {
           guitarState[stringIndex as StringIndex] = fret;
         }

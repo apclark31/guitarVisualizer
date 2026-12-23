@@ -118,7 +118,7 @@ export function decodeTuningFromUrl(value: string): { tuning: string[]; name: st
 }
 
 /** Number of frets to display */
-export const FRET_COUNT = 12;
+export const FRET_COUNT = 17;
 
 /** Number of strings on a guitar */
 export const STRING_COUNT = 6;
@@ -127,7 +127,7 @@ export const STRING_COUNT = 6;
 export const MAX_HAND_SPAN = 4;
 
 /** Frets with position markers (dots) */
-export const MARKER_FRETS = [3, 5, 7, 9, 12] as const;
+export const MARKER_FRETS = [3, 5, 7, 9, 12, 15, 17] as const;
 
 /** Double dot fret positions */
 export const DOUBLE_MARKER_FRETS = [12] as const;
@@ -165,4 +165,8 @@ export const FRETBOARD_DIMENSIONS = {
   DOT_RADIUS: 12,
   /** Radius of fret position markers */
   MARKER_RADIUS: 6,
+  /** Smallest rendered size (px per SVG unit) before the neck scrolls instead of shrinking */
+  MIN_SCALE: 0.89,
+  /** In the scroll view, how many frets fill the width of the screen */
+  SCROLL_VIEW_FRETS: 12,
 } as const;

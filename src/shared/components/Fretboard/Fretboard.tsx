@@ -7,6 +7,7 @@ import {
   FRETBOARD_DIMENSIONS as BASE_DIM,
 } from '../../config/constants';
 import { COLORS } from '../../config/theme';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import { useSharedStore } from '../../store/useSharedStore';
 import { Note } from '@tonaljs/tonal';
 import type { StringIndex, GuitarStringState, DisplayMode, HighlightedNote } from '../../types';
@@ -73,17 +74,10 @@ export function Fretboard({
   const containerRef = useRef<HTMLDivElement>(null);
   const isLeftHanded = useSharedStore((state) => state.handedness === 'left');
 
-  // Detect mobile for larger string spacing (better tap targets)
-  const [isMobile, setIsMobile] = useState(() =>
-    typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches
-  );
+  const neckView = useSharedStore((state) => state.neckView);
 
-  useEffect(() => {
-    const mediaQuery = window.matchMedia('(max-width: 767px)');
-    const handler = (e: MediaQueryListEvent) => setIsMobile(e.matches);
-    mediaQuery.addEventListener('change', handler);
-    return () => mediaQuery.removeEventListener('change', handler);
-  }, []);
+  // Mobile gets larger string spacing (better tap targets)
+  const isMobile = useIsMobile();
 
   // Tour-highlighted frets (for guided placement)
   const [tourHighlights, setTourHighlights] = useState<TourHighlightFret[] | null>(null);
@@ -108,6 +102,15 @@ export function Fretboard({
 
   const width = DIM.PADDING * 2 + DIM.NUT_WIDTH + FRET_COUNT * DIM.FRET_SPACING;
 
+  // Until someone picks a view, the neck fills the width but never shrinks below a
+  // readable size, so it fits on desktop and scrolls on phones
+  const scrollViewWidth =
+    DIM.PADDING * 2 + DIM.NUT_WIDTH + DIM.SCROLL_VIEW_FRETS * DIM.FRET_SPACING;
+  const neckSize = {
+    width: neckView === 'scroll' ? `${(width / scrollViewWidth) * 100}%` : '100%',
+    minWidth: neckView === 'fit' ? 0 : Math.round(width * DIM.MIN_SCALE),
+  };
+
   // Convert a right-handed x to the current orientation. Pass elementWidth for
   // rects, whose x is their left edge. Mirroring coordinates (rather than a CSS
   // flip) keeps text readable.
@@ -126,7 +129,7 @@ export function Fretboard({
     const container = containerRef.current;
     if (!container) return;
     container.scrollLeft = isLeftHanded ? container.scrollWidth : 0;
-  }, [isLeftHanded, isMobile]);
+  }, [isLeftHanded, isMobile, neckView]);
 
   // Auto-scroll to keep active frets visible when voicing or scale position changes
   useEffect(() => {
@@ -185,7 +188,7 @@ export function Fretboard({
         behavior: 'smooth',
       });
     }
-  }, [guitarStringState, highlightedNotes, isLeftHanded]);
+  }, [guitarStringState, highlightedNotes, isLeftHanded, neckView]);
 
   // Suppress click when touch was a scroll drag (click fires after touchend on mobile)
   useEffect(() => {
@@ -625,12 +628,16 @@ export function Fretboard({
   };
 
   return (
-    <div className={styles.fretboardWrapper} data-tour={dataTour}>
+    <div
+      className={`${styles.fretboardWrapper} ${neckView ? styles[neckView] : ''}`}
+      data-tour={dataTour}
+    >
       <div className={styles.fretboardContainer} ref={containerRef}>
         <svg
           viewBox={`0 0 ${width} ${height}`}
           preserveAspectRatio="xMidYMid meet"
           className={styles.fretboardSvg}
+          style={neckSize}
         >
           {/* Background */}
           <rect

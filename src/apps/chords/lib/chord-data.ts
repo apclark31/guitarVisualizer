@@ -8,7 +8,7 @@
 import { Note } from '@tonaljs/tonal';
 import { findChord, type ChordsDbPosition } from '../data/chords-db';
 import { getBestVoicings, solveTriadVoicings } from './chord-solver';
-import { STANDARD_TUNING } from '../config/constants';
+import { FRET_COUNT, STANDARD_TUNING } from '../config/constants';
 import { areEnharmonic } from '../../../shared/lib';
 import type { ChordVoicing, FretNumber, VoicingFilterType } from '../types';
 
@@ -216,8 +216,8 @@ function adaptVoicingToTuning(
     const adjustment = standardMidi - targetMidi;
     const newFret = fret + adjustment;
 
-    // Check if fret is playable (0-24)
-    if (newFret < 0 || newFret > 24) {
+    // Skip shapes that would run off the neck
+    if (newFret < 0 || newFret > FRET_COUNT) {
       // This voicing doesn't work in this tuning - skip it
       return null;
     }

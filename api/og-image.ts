@@ -1,7 +1,7 @@
 import { ImageResponse } from '@vercel/og';
 import { createElement as h } from 'react';
 import { decodeNoteFromUrl } from '../src/shared/lib/url-notes';
-import { decodeTuningFromUrl, STANDARD_TUNING } from '../src/shared/config/constants';
+import { decodeTuningFromUrl, FRET_COUNT, MARKER_FRETS, STANDARD_TUNING } from '../src/shared/config/constants';
 
 // One region, so drawing a picture when a link is copied also warms the function
 // that Slack and others will hit a moment later
@@ -15,7 +15,7 @@ const NOTE_CHROMAS: Record<string, number> = {
 };
 
 const STRING_CHROMAS = [4, 9, 2, 7, 11, 4];
-const MARKER_FRETS = [3, 5, 7, 9];
+const SINGLE_MARKER_FRETS = MARKER_FRETS.filter(fret => fret !== 12);
 
 const SCALE_INTERVALS: Record<string, number[]> = {
   'major': [0,2,4,5,7,9,11], 'dorian': [0,2,3,5,7,9,10],
@@ -92,7 +92,7 @@ function computeScaleNotes(root: string, scaleSlug: string): FretNote[] {
   const scaleChromas = intervals.map(i => (rootChroma + i) % 12);
   const notes: FretNote[] = [];
   for (let s = 0; s < 6; s++) {
-    for (let f = 0; f <= 12; f++) {
+    for (let f = 0; f <= FRET_COUNT; f++) {
       const chroma = (STRING_CHROMAS[s] + f) % 12;
       const idx = scaleChromas.indexOf(chroma);
       if (idx !== -1) {
@@ -120,11 +120,10 @@ function computeChordNotes(root: string, shape: string, stringNotes: string[]): 
   return notes;
 }
 
-const FRET_W = 78;
+const FRET_W = 58;
 const STRING_GAP = 34;
 const DOT_SIZE = 22;
 const NUT_W = 4;
-const FRET_COUNT = 12;
 const LABEL_W = 28;
 
 function buildFretboard(notes: FretNote[], stringLabels: string[]) {
@@ -138,7 +137,7 @@ function buildFretboard(notes: FretNote[], stringLabels: string[]) {
     h('div', { key: `fl-${f}`, style: { display: 'flex', position: 'absolute' as const, left: (f + 1) * FRET_W - 1, top: 0, width: 2, height: '100%', backgroundColor: '#71706e' } })
   );
 
-  const markers = MARKER_FRETS.map(f =>
+  const markers = SINGLE_MARKER_FRETS.map(f =>
     h('div', { key: `mk-${f}`, style: { display: 'flex', position: 'absolute' as const, left: (f - 1) * FRET_W + FRET_W / 2 - 5, top: 5 * STRING_GAP / 2 + DOT_SIZE / 2 - 5, width: 10, height: 10, borderRadius: 5, backgroundColor: '#292524' } })
   );
   markers.push(
