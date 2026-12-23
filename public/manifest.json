@@ -2,6 +2,8 @@
   "name": "Fret Atlas",
   "short_name": "Fret Atlas",
   "description": "An interactive toolkit to visualize chords, master scales, and build progressions on the guitar fretboard.",
+  "id": "/",
+  "scope": "/",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#09090b",
@@ -25,14 +27,14 @@
       "short_name": "Chords",
       "description": "Explore chord voicings on the fretboard",
       "url": "/chords/",
-      "icons": [{ "src": "/compass-icon.png", "sizes": "96x96" }]
+      "icons": [{ "src": "/compass-icon.png", "sizes": "216x156" }]
     },
     {
       "name": "Scales",
       "short_name": "Scales",
       "description": "Visualize scale patterns and positions",
       "url": "/scales/",
-      "icons": [{ "src": "/scale-sage-icon.png", "sizes": "96x96" }]
+      "icons": [{ "src": "/scale-sage-icon.png", "sizes": "276x310" }]
     },
     {
       "name": "Harmony",
