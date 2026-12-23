@@ -93,6 +93,30 @@ function buildMeta(params: URLSearchParams, pathname: string) {
   return null;
 }
 
+const HTML_ENTITIES: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+};
+
+/** Everything interpolated into the page comes from the URL, so it must be escaped */
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, char => HTML_ENTITIES[char]);
+}
+
+/**
+ * Set the content of the meta tag identified by `attribute` (e.g. `name="description"`).
+ * Uses a replacer function so `$&`-style patterns in the value stay literal.
+ */
+function setMeta(html: string, attribute: string, value: string): string {
+  return html.replace(
+    new RegExp(`<meta ${attribute} content="[^"]*"`),
+    () => `<meta ${attribute} content="${escapeHtml(value)}"`
+  );
+}
+
 export default async function handler(request: Request) {
   const url = new URL(request.url);
 
@@ -112,51 +136,22 @@ export default async function handler(request: Request) {
   const htmlResponse = await fetch(new URL('/index.html', url.origin));
   let html = await htmlResponse.text();
 
-  const safeTitle = meta.title.replace(/"/g, '&quot;');
-  const safeDesc = meta.description.replace(/"/g, '&quot;');
+  const imageUrl = buildOgImageUrl(url.searchParams);
 
-  html = html
-    .replace(/<title>[^<]*<\/title>/, `<title>${meta.title}</title>`)
-    .replace(
-      /<meta property="og:title" content="[^"]*"/,
-      `<meta property="og:title" content="${safeTitle}"`
-    )
-    .replace(
-      /<meta property="og:description" content="[^"]*"/,
-      `<meta property="og:description" content="${safeDesc}"`
-    )
-    .replace(
-      /<meta name="twitter:title" content="[^"]*"/,
-      `<meta name="twitter:title" content="${safeTitle}"`
-    )
-    .replace(
-      /<meta name="twitter:description" content="[^"]*"/,
-      `<meta name="twitter:description" content="${safeDesc}"`
-    )
-    .replace(
-      /<meta name="description" content="[^"]*"/,
-      `<meta name="description" content="${safeDesc}"`
-    )
-    .replace(
-      /<meta property="og:url" content="[^"]*"/,
-      `<meta property="og:url" content="${buildCanonicalUrl(pathname, url.searchParams)}"`
-    )
-    .replace(
-      /<meta property="og:image" content="[^"]*"/,
-      `<meta property="og:image" content="${buildOgImageUrl(url.searchParams)}"`
-    )
-    .replace(
-      /<meta property="og:image:width" content="[^"]*"/,
-      `<meta property="og:image:width" content="1200"`
-    )
-    .replace(
-      /<meta property="og:image:height" content="[^"]*"/,
-      `<meta property="og:image:height" content="630"`
-    )
-    .replace(
-      /<meta name="twitter:image" content="[^"]*"/,
-      `<meta name="twitter:image" content="${buildOgImageUrl(url.searchParams)}"`
-    );
+  html = html.replace(
+    /<title>[^<]*<\/title>/,
+    () => `<title>${escapeHtml(meta.title)}</title>`
+  );
+  html = setMeta(html, 'property="og:title"', meta.title);
+  html = setMeta(html, 'property="og:description"', meta.description);
+  html = setMeta(html, 'name="twitter:title"', meta.title);
+  html = setMeta(html, 'name="twitter:description"', meta.description);
+  html = setMeta(html, 'name="description"', meta.description);
+  html = setMeta(html, 'property="og:url"', buildCanonicalUrl(pathname, url.searchParams));
+  html = setMeta(html, 'property="og:image"', imageUrl);
+  html = setMeta(html, 'property="og:image:width"', '1200');
+  html = setMeta(html, 'property="og:image:height"', '630');
+  html = setMeta(html, 'name="twitter:image"', imageUrl);
 
   return new Response(html, {
     headers: { 'content-type': 'text/html; charset=utf-8' },
