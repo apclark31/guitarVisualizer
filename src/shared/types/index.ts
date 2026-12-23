@@ -21,6 +21,9 @@ export type Instrument = 'guitar' | 'piano';
 /** Note display mode */
 export type DisplayMode = 'notes' | 'intervals';
 
+/** Fretboard orientation: 'left' mirrors the neck so the nut is on the right */
+export type Handedness = 'right' | 'left';
+
 /** Interval type for color coding */
 export type IntervalType = 'root' | 'third' | 'fifth' | 'seventh' | 'extension';
 

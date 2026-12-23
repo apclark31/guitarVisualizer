@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState } from 'react';
+import { useRef, useEffect, useLayoutEffect, useState } from 'react';
 import {
   FRET_COUNT,
   STRING_COUNT,
@@ -7,6 +7,7 @@ import {
   FRETBOARD_DIMENSIONS as BASE_DIM,
 } from '../../config/constants';
 import { COLORS } from '../../config/theme';
+import { useSharedStore } from '../../store/useSharedStore';
 import { Note } from '@tonaljs/tonal';
 import type { StringIndex, GuitarStringState, DisplayMode, HighlightedNote } from '../../types';
 import styles from './Fretboard.module.css';
@@ -70,6 +71,7 @@ export function Fretboard({
   'data-tour': dataTour,
 }: FretboardProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const isLeftHanded = useSharedStore((state) => state.handedness === 'left');
 
   // Detect mobile for larger string spacing (better tap targets)
   const [isMobile, setIsMobile] = useState(() =>
@@ -104,6 +106,28 @@ export function Fretboard({
     STRING_SPACING: isMobile ? BASE_DIM.STRING_SPACING_MOBILE : BASE_DIM.STRING_SPACING,
   };
 
+  const width = DIM.PADDING * 2 + DIM.NUT_WIDTH + FRET_COUNT * DIM.FRET_SPACING;
+
+  // Convert a right-handed x to the current orientation. Pass elementWidth for
+  // rects, whose x is their left edge. Mirroring coordinates (rather than a CSS
+  // flip) keeps text readable.
+  const orientX = (x: number, elementWidth = 0): number =>
+    isLeftHanded ? width - x - elementWidth : x;
+
+  // Center X position for a given fret
+  const getFretX = (fret: number): number => {
+    if (fret === 0) return orientX(DIM.PADDING + DIM.NUT_WIDTH / 2);
+    return orientX(DIM.PADDING + DIM.NUT_WIDTH + (fret - 0.5) * DIM.FRET_SPACING);
+  };
+
+  // Start scrolled to the nut (right edge when left-handed). Runs before the
+  // auto-scroll effect below, which then follows any active notes.
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    container.scrollLeft = isLeftHanded ? container.scrollWidth : 0;
+  }, [isLeftHanded, isMobile]);
+
   // Auto-scroll to keep active frets visible when voicing or scale position changes
   useEffect(() => {
     const container = containerRef.current;
@@ -128,19 +152,20 @@ export function Fretboard({
     const maxFret = Math.max(...allActiveFrets);
     const centerFret = (minFret + maxFret) / 2;
 
-    // Get the scale factor (SVG width vs actual container scroll width)
-    const svgWidth = DIM.PADDING * 2 + DIM.NUT_WIDTH + FRET_COUNT * DIM.FRET_SPACING;
+    // Scale factor from SVG units to rendered pixels
     const scrollWidth = container.scrollWidth;
     const containerWidth = container.clientWidth;
 
     // Only proceed if there's actual overflow (mobile)
     if (scrollWidth <= containerWidth) return;
 
-    const scale = scrollWidth / svgWidth;
+    const scale = scrollWidth / width;
 
-    // Calculate x positions for min/max frets
-    const minFretX = (DIM.PADDING + DIM.NUT_WIDTH + (minFret - 0.5) * DIM.FRET_SPACING) * scale;
-    const maxFretX = (DIM.PADDING + DIM.NUT_WIDTH + (maxFret - 0.5) * DIM.FRET_SPACING) * scale;
+    // Calculate on-screen left/right bounds (the higher fret is leftmost when left-handed)
+    const minFretX = getFretX(minFret) * scale;
+    const maxFretX = getFretX(maxFret) * scale;
+    const leftX = Math.min(minFretX, maxFretX);
+    const rightX = Math.max(minFretX, maxFretX);
 
     // Current visible bounds with margin (don't scroll if voicing is comfortably visible)
     const margin = 60; // px margin before triggering scroll
@@ -148,11 +173,11 @@ export function Fretboard({
     const visibleRight = container.scrollLeft + containerWidth - margin;
 
     // Check if voicing is already within visible bounds
-    const isVisible = minFretX >= visibleLeft && maxFretX <= visibleRight;
+    const isVisible = leftX >= visibleLeft && rightX <= visibleRight;
 
     if (!isVisible) {
       // Calculate target scroll position to center the voicing
-      const centerX = (DIM.PADDING + DIM.NUT_WIDTH + (centerFret - 0.5) * DIM.FRET_SPACING) * scale;
+      const centerX = getFretX(centerFret) * scale;
       const targetScroll = centerX - containerWidth / 2;
 
       container.scrollTo({
@@ -160,7 +185,7 @@ export function Fretboard({
         behavior: 'smooth',
       });
     }
-  }, [guitarStringState, highlightedNotes]);
+  }, [guitarStringState, highlightedNotes, isLeftHanded]);
 
   // Suppress click when touch was a scroll drag (click fires after touchend on mobile)
   useEffect(() => {
@@ -201,15 +226,8 @@ export function Fretboard({
     };
   }, []);
 
-  // Calculate SVG dimensions (extra 4px bottom padding for fret numbers)
-  const width = DIM.PADDING * 2 + DIM.NUT_WIDTH + FRET_COUNT * DIM.FRET_SPACING;
+  // SVG height (extra 4px bottom padding for fret numbers)
   const height = DIM.PADDING * 2 + (STRING_COUNT - 1) * DIM.STRING_SPACING + 4;
-
-  // X position for a given fret
-  const getFretX = (fret: number): number => {
-    if (fret === 0) return DIM.PADDING + DIM.NUT_WIDTH / 2;
-    return DIM.PADDING + DIM.NUT_WIDTH + (fret - 0.5) * DIM.FRET_SPACING;
-  };
 
   // Y position for a given string (0 = Low E at bottom visually)
   const getStringY = (stringIndex: number): number => {
@@ -238,7 +256,7 @@ export function Fretboard({
     frets.push(
       <rect
         key="nut"
-        x={DIM.PADDING}
+        x={orientX(DIM.PADDING, DIM.NUT_WIDTH + 2)}
         y={DIM.PADDING - 5}
         width={DIM.NUT_WIDTH + 2}
         height={height - DIM.PADDING * 2 + 10}
@@ -253,7 +271,7 @@ export function Fretboard({
       frets.push(
         <rect
           key={`fret-${i}`}
-          x={x - DIM.FRET_WIDTH / 2}
+          x={orientX(x - DIM.FRET_WIDTH / 2, DIM.FRET_WIDTH)}
           y={DIM.PADDING - 2}
           width={DIM.FRET_WIDTH}
           height={height - DIM.PADDING * 2 + 4}
@@ -273,7 +291,7 @@ export function Fretboard({
     for (const fret of MARKER_FRETS) {
       if (fret > FRET_COUNT) continue;
 
-      const x = DIM.PADDING + DIM.NUT_WIDTH + (fret - 0.5) * DIM.FRET_SPACING;
+      const x = getFretX(fret);
 
       if (DOUBLE_MARKER_FRETS.includes(fret as typeof DOUBLE_MARKER_FRETS[number])) {
         markers.push(
@@ -339,9 +357,9 @@ export function Fretboard({
       return (
         <text
           key={`label-${i}`}
-          x={4}
+          x={orientX(4)}
           y={getStringY(i) + 5}
-          textAnchor="start"
+          textAnchor={isLeftHanded ? 'end' : 'start'}
           fill={COLORS.ui.textMuted}
           fontSize={16}
           fontFamily="monospace"
@@ -616,7 +634,7 @@ export function Fretboard({
         >
           {/* Background */}
           <rect
-            x={DIM.PADDING + DIM.NUT_WIDTH}
+            x={orientX(DIM.PADDING + DIM.NUT_WIDTH, FRET_COUNT * DIM.FRET_SPACING)}
             y={DIM.PADDING - 10}
             width={FRET_COUNT * DIM.FRET_SPACING}
             height={height - DIM.PADDING * 2 + 20}
@@ -656,7 +674,7 @@ export function Fretboard({
         </svg>
       </div>
       {/* Scroll hint gradient (mobile only) */}
-      <div className={styles.scrollHint} />
+      <div className={`${styles.scrollHint} ${isLeftHanded ? styles.scrollHintLeft : ''}`} />
     </div>
   );
 }

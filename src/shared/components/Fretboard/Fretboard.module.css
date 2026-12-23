@@ -105,6 +105,18 @@
     border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
   }
 
+  /* Left-handed: higher frets are off the left edge */
+  .scrollHintLeft {
+    right: auto;
+    left: 0;
+    background: linear-gradient(
+      to left,
+      transparent,
+      rgba(9, 9, 11, 0.9)
+    );
+    border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+  }
+
   .scrollHintScrolled {
     display: none;
   }
