@@ -110,7 +110,6 @@ export function SettingsDrawer({ isOpen, onClose }: SettingsDrawerProps) {
             onChange={setTheme}
           />
         </div>
-        <p className={styles.footer}>Remembered in this browser.</p>
       </aside>
     </>
   );
