@@ -1,6 +1,17 @@
 import { create } from 'zustand';
-import type { PlaybackMode, Instrument, KeyContext } from '../types';
+import type { PlaybackMode, Instrument, KeyContext, Handedness } from '../types';
 import { STANDARD_TUNING } from '../config/constants';
+
+const HANDEDNESS_STORAGE_KEY = 'fret-atlas-handedness';
+
+function getInitialHandedness(): Handedness {
+  try {
+    return localStorage.getItem(HANDEDNESS_STORAGE_KEY) === 'left' ? 'left' : 'right';
+  } catch {
+    // localStorage not available
+    return 'right';
+  }
+}
 
 /** Shared state used across Fret Atlas apps */
 export interface SharedState {
@@ -16,6 +27,10 @@ export interface SharedState {
 
   // Key Context (shared across modes)
   keyContext: KeyContext | null;
+
+  // Fretboard orientation (display only, persisted to localStorage)
+  handedness: Handedness;
+  toggleHandedness: () => void;
 
   // Tuning Actions
   setTuning: (tuning: string[], name: string) => void;
@@ -43,7 +58,7 @@ export interface SharedState {
  * Shared store for state that's common across Fret Atlas apps.
  * Both Chord Compass and Scale Sage use this for tuning and audio settings.
  */
-export const useSharedStore = create<SharedState>((set) => ({
+export const useSharedStore = create<SharedState>((set, get) => ({
   // Tuning State - defaults to Standard tuning
   tuning: [...STANDARD_TUNING],
   tuningName: 'Standard',
@@ -56,6 +71,18 @@ export const useSharedStore = create<SharedState>((set) => ({
 
   // Key Context
   keyContext: null,
+
+  // Fretboard orientation
+  handedness: getInitialHandedness(),
+  toggleHandedness: () => {
+    const handedness: Handedness = get().handedness === 'left' ? 'right' : 'left';
+    set({ handedness });
+    try {
+      localStorage.setItem(HANDEDNESS_STORAGE_KEY, handedness);
+    } catch {
+      // localStorage not available
+    }
+  },
 
   // Tuning Actions
   setTuning: (tuning: string[], name: string) => {
