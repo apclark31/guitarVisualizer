@@ -3,7 +3,11 @@
 
 /* Global CSS Reset */
 
+/* Space taken by the iPhone clock/notch. Non-zero only in the home-screen app,
+   where viewport-fit=cover draws the page behind the status bar. */
 :root {
+  --safe-area-top: env(safe-area-inset-top, 0px);
+
   font-family: var(--font-ui);
   line-height: 1.5;
   font-weight: 400;

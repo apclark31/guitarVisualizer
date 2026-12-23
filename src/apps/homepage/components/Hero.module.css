@@ -10,19 +10,19 @@
   align-items: flex-end;
   background: #000000;
   /* Account for solid 64px navbar */
-  padding-top: 64px;
+  padding-top: calc(64px + var(--safe-area-top));
   box-sizing: border-box;
 }
 
 /* Background video — contained so full app is visible, no cropping */
 .bgVideo {
   position: absolute;
-  top: 64px;
+  top: calc(64px + var(--safe-area-top));
   left: 0;
   right: 0;
   bottom: 0;
   width: 100%;
-  height: calc(100% - 64px);
+  height: calc(100% - 64px - var(--safe-area-top));
   object-fit: contain;
   z-index: 0;
   pointer-events: none;
