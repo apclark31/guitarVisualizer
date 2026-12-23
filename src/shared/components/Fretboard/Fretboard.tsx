@@ -5,6 +5,7 @@ import {
   MARKER_FRETS,
   DOUBLE_MARKER_FRETS,
   FRETBOARD_DIMENSIONS as BASE_DIM,
+  FRETBOARD_DIMENSIONS_COMPACT as COMPACT_DIM,
 } from '../../config/constants';
 import { COLORS } from '../../config/theme';
 import { useIsMobile } from '../../hooks/useIsMobile';
@@ -75,6 +76,7 @@ export function Fretboard({
   const isLeftHanded = useSharedStore((state) => state.handedness === 'left');
 
   const neckView = useSharedStore((state) => state.neckView);
+  const setNeckView = useSharedStore((state) => state.setNeckView);
 
   // Mobile gets larger string spacing (better tap targets)
   const isMobile = useIsMobile();
@@ -98,17 +100,19 @@ export function Fretboard({
   const DIM = {
     ...BASE_DIM,
     STRING_SPACING: isMobile ? BASE_DIM.STRING_SPACING_MOBILE : BASE_DIM.STRING_SPACING,
+    ...(isMobile && neckView !== 'scroll' ? COMPACT_DIM : {}),
   };
 
   const width = DIM.PADDING * 2 + DIM.NUT_WIDTH + FRET_COUNT * DIM.FRET_SPACING;
 
-  // Until someone picks a view, the neck fills the width but never shrinks below a
-  // readable size, so it fits on desktop and scrolls on phones
+  // Whole neck by default. On desktop it still scrolls rather than shrink below a
+  // readable size, unless someone has asked for the whole neck.
   const scrollViewWidth =
     DIM.PADDING * 2 + DIM.NUT_WIDTH + DIM.SCROLL_VIEW_FRETS * DIM.FRET_SPACING;
   const neckSize = {
     width: neckView === 'scroll' ? `${(width / scrollViewWidth) * 100}%` : '100%',
-    minWidth: neckView === 'fit' ? 0 : Math.round(width * DIM.MIN_SCALE),
+    minWidth:
+      neckView === 'fit' || (isMobile && !neckView) ? 0 : Math.round(width * DIM.MIN_SCALE),
   };
 
   // Convert a right-handed x to the current orientation. Pass elementWidth for
@@ -361,10 +365,10 @@ export function Fretboard({
         <text
           key={`label-${i}`}
           x={orientX(4)}
-          y={getStringY(i) + 5}
+          y={getStringY(i) + DIM.LABEL_FONT_SIZE * 0.32}
           textAnchor={isLeftHanded ? 'end' : 'start'}
           fill={COLORS.ui.textMuted}
-          fontSize={16}
+          fontSize={DIM.LABEL_FONT_SIZE}
           fontFamily="monospace"
         >
           {noteName}
@@ -385,7 +389,7 @@ export function Fretboard({
           y={height - 2}
           textAnchor="middle"
           fill={COLORS.ui.textMuted}
-          fontSize={16}
+          fontSize={DIM.LABEL_FONT_SIZE}
           fontFamily="monospace"
         >
           {fret}
@@ -490,10 +494,10 @@ export function Fretboard({
           />
           <text
             x={x}
-            y={y + 4}
+            y={y + DIM.NOTE_FONT_SIZE * 0.36}
             textAnchor="middle"
             fill="#fff"
-            fontSize={10}
+            fontSize={DIM.NOTE_FONT_SIZE}
             fontWeight="bold"
             fontFamily="monospace"
           >
@@ -533,10 +537,10 @@ export function Fretboard({
           />
           <text
             x={x}
-            y={y + 4}
+            y={y + DIM.NOTE_FONT_SIZE * 0.36}
             textAnchor="middle"
             fill="#fff"
-            fontSize={10}
+            fontSize={DIM.NOTE_FONT_SIZE}
             fontWeight="bold"
             fontFamily="monospace"
           >
@@ -629,7 +633,7 @@ export function Fretboard({
 
   return (
     <div
-      className={`${styles.fretboardWrapper} ${neckView ? styles[neckView] : ''}`}
+      className={`${styles.fretboardWrapper} ${neckView === 'scroll' ? styles.scroll : ''}`}
       data-tour={dataTour}
     >
       <div className={styles.fretboardContainer} ref={containerRef}>
@@ -681,6 +685,21 @@ export function Fretboard({
         </svg>
       </div>
       {/* Scroll hint gradient (mobile only) */}
+      {isMobile && !neckView && (
+        <div className={styles.sizeNotice} role="status">
+          <p className={styles.sizeNoticeText}>
+            This is the whole neck, so notes are small and harder to tap.
+          </p>
+          <div className={styles.sizeNoticeActions}>
+            <button className={styles.sizeNoticePrimary} onClick={() => setNeckView('scroll')}>
+              Make it larger
+            </button>
+            <button className={styles.sizeNoticeSecondary} onClick={() => setNeckView('fit')}>
+              Keep it
+            </button>
+          </div>
+        </div>
+      )}
       <div className={`${styles.scrollHint} ${isLeftHanded ? styles.scrollHintLeft : ''}`} />
     </div>
   );

@@ -85,7 +85,14 @@
   }
 }
 
-/* Hamburger menu button */
+/* Settings cog + hamburger menu */
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--on-surface);
+}
+
 .menuButton {
   display: flex;
   align-items: center;
@@ -94,6 +101,7 @@
   height: 40px;
   background: transparent;
   border: none;
+  color: inherit;
   cursor: pointer;
   padding: 8px;
   border-radius: var(--radius-md);
@@ -274,34 +282,6 @@
   text-transform: uppercase;
   letter-spacing: 0.08em;
   padding-bottom: 8px;
-}
-
-.themeToggle {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 10px 0;
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  color: var(--on-surface-muted);
-  font-family: var(--font-ui);
-  font-size: 0.875rem;
-  font-weight: 500;
-  transition: color 0.15s ease;
-}
-
-.themeToggle:hover {
-  color: var(--on-surface);
-}
-
-.themeIcon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
 }
 
 /* Mobile adjustments */

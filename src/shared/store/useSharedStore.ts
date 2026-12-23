@@ -42,9 +42,9 @@ export interface SharedState {
 
   // Fretboard orientation (display only, persisted to localStorage)
   handedness: Handedness;
-  toggleHandedness: () => void;
+  setHandedness: (handedness: Handedness) => void;
 
-  // Neck size (persisted). null until chosen: fits on desktop, scrolls on phones
+  // Neck size (persisted). null until chosen, which shows the whole neck
   neckView: NeckView | null;
   setNeckView: (view: NeckView) => void;
 
@@ -74,7 +74,7 @@ export interface SharedState {
  * Shared store for state that's common across Fret Atlas apps.
  * Both Chord Compass and Scale Sage use this for tuning and audio settings.
  */
-export const useSharedStore = create<SharedState>((set, get) => ({
+export const useSharedStore = create<SharedState>((set) => ({
   // Tuning State - defaults to Standard tuning
   tuning: [...STANDARD_TUNING],
   tuningName: 'Standard',
@@ -90,8 +90,7 @@ export const useSharedStore = create<SharedState>((set, get) => ({
 
   // Fretboard orientation
   handedness: getInitialHandedness(),
-  toggleHandedness: () => {
-    const handedness: Handedness = get().handedness === 'left' ? 'right' : 'left';
+  setHandedness: (handedness: Handedness) => {
     set({ handedness });
     try {
       localStorage.setItem(HANDEDNESS_STORAGE_KEY, handedness);

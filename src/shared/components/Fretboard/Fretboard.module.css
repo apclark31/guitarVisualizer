@@ -115,19 +115,51 @@
     border-radius: var(--radius-md);
   }
 
-  /* Show scroll hint on mobile */
-  .scrollHint {
-    display: block;
-  }
-
   .scrollHintScrolled {
     display: none;
   }
 }
 
-/* Every fret is on screen, so there is nothing to scroll to */
-.fit .scrollHint {
-  display: none;
+/* Shown on phones until someone picks a neck size */
+.sizeNotice {
+  margin: 4px 0 8px;
+  padding: 12px;
+  background: var(--surface-container);
+  border: 1px solid var(--outline-ghost);
+  border-radius: var(--radius-md);
+}
+
+.sizeNoticeText {
+  margin: 0 0 10px;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--on-surface);
+}
+
+.sizeNoticeActions {
+  display: flex;
+  gap: 8px;
+}
+
+.sizeNoticePrimary,
+.sizeNoticeSecondary {
+  flex: 1;
+  min-height: 40px;
+  border: none;
+  border-radius: var(--radius-md);
+  font-family: var(--font-ui);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.sizeNoticePrimary {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.sizeNoticeSecondary {
+  background: var(--surface-container-high);
+  color: var(--on-surface);
 }
 
 /* Scroll view on desktop: a mouse needs a visible scrollbar */

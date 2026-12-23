@@ -169,4 +169,18 @@ export const FRETBOARD_DIMENSIONS = {
   MIN_SCALE: 0.89,
   /** In the scroll view, how many frets fill the width of the screen */
   SCROLL_VIEW_FRETS: 12,
+  /** Size of the text inside note dots */
+  NOTE_FONT_SIZE: 10,
+  /** Size of string names and fret numbers */
+  LABEL_FONT_SIZE: 16,
+} as const;
+
+/** Overrides when a whole neck is squeezed onto a phone: bigger dots and text, tighter layout */
+export const FRETBOARD_DIMENSIONS_COMPACT = {
+  STRING_SPACING: 56,
+  PADDING: 44,
+  DOT_RADIUS: 24,
+  MARKER_RADIUS: 9,
+  NOTE_FONT_SIZE: 21,
+  LABEL_FONT_SIZE: 27,
 } as const;
