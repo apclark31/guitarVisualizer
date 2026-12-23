@@ -145,8 +145,10 @@ function buildFretboard(notes: FretNote[], stringLabels: string[]) {
   );
 
   const strings = [5, 4, 3, 2, 1, 0].map((s, i) => {
-    const thickness = [2.5, 2.0, 1.6, 1.3, 1.0, 0.8][s];
-    return h('div', { key: `str-${s}`, style: { display: 'flex', position: 'absolute' as const, left: 0, right: 0, top: i * STRING_GAP + DOT_SIZE / 2 - thickness / 2, height: Math.max(thickness, 1), backgroundColor: '#b0afad', opacity: 0.6 } });
+    // Whole pixels, 2px minimum: the deployed renderer drops thinner or off-grid lines
+    const thickness = [4, 3, 3, 2, 2, 2][s];
+    const top = Math.round(i * STRING_GAP + DOT_SIZE / 2 - thickness / 2);
+    return h('div', { key: `str-${s}`, style: { display: 'flex', position: 'absolute' as const, left: 0, right: 0, top, height: thickness, backgroundColor: '#b0afad', opacity: 0.6 } });
   });
 
   const dots = notes.map((n, i) => {
