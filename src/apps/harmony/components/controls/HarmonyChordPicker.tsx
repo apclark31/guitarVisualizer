@@ -6,7 +6,6 @@
  */
 
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
-import * as Tone from 'tone';
 import { useSharedStore } from '../../../../shared/store';
 import { CHORD_FAMILIES, FAMILY_TO_TYPES, getDiatonicChords } from '../../../chords/config/constants';
 import { getVoicingsForChord } from '../../../chords/lib/chord-data';
@@ -168,7 +167,7 @@ export function HarmonyChordPicker({ onInsert }: HarmonyChordPickerProps) {
 
     if (notes.length === 0) return;
 
-    const now = Tone.now();
+    const now = samplerRef.current.now();
     samplerRef.current.releaseAll();
     notes.forEach((note, index) => {
       samplerRef.current?.triggerAttackRelease(

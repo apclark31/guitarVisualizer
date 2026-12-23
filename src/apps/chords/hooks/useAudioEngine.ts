@@ -12,7 +12,6 @@
  */
 
 import { useCallback } from 'react';
-import * as Tone from 'tone';
 import { useSamplerEngine } from '../../../shared/hooks/useSamplerEngine';
 import { useMusicStore } from '../store/useMusicStore';
 import { useSharedStore } from '../../../shared/store';
@@ -62,7 +61,7 @@ export function useAudioEngine() {
 
     if (notes.length === 0) return;
 
-    const now = Tone.now();
+    const now = samplerRef.current.now();
     const currentMode = mode || useSharedStore.getState().playbackMode;
 
     // Stop any currently playing notes
@@ -108,7 +107,7 @@ export function useAudioEngine() {
 
     if (!samplerRef.current || !isLoaded || notes.length === 0) return;
 
-    const now = Tone.now();
+    const now = samplerRef.current.now();
     const currentMode = mode || useSharedStore.getState().playbackMode;
 
     // Stop any currently playing notes

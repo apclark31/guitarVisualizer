@@ -9,7 +9,6 @@
  */
 
 import { useEffect, useRef, useCallback } from 'react';
-import * as Tone from 'tone';
 import { useSamplerEngine } from '../../../shared/hooks/useSamplerEngine';
 
 /** Timing constants for scale playback */
@@ -45,7 +44,7 @@ export function useScaleAudioEngine() {
 
     if (!samplerRef.current || !isLoaded || notes.length === 0) return;
 
-    const now = Tone.now();
+    const now = samplerRef.current.now();
 
     // Stop any currently playing notes and cancel pending timers
     clearAllTimers();

@@ -8,7 +8,6 @@
  */
 
 import { useCallback, useRef } from 'react';
-import * as Tone from 'tone';
 import { useSamplerEngine } from '../../../shared/hooks/useSamplerEngine';
 import { useSharedStore } from '../../../shared/store';
 import { getVoicingsForChord } from '../../chords/lib/chord-data';
@@ -53,7 +52,7 @@ export function useHarmonyAudioEngine() {
     const notes = getNotesForChord(chord);
     if (notes.length === 0) return;
 
-    const now = Tone.now();
+    const now = samplerRef.current.now();
     samplerRef.current.releaseAll();
 
     // Strum: low to high
@@ -99,7 +98,7 @@ export function useHarmonyAudioEngine() {
         const notes = getNotesForChord(chord);
         if (notes.length === 0 || !samplerRef.current) return;
 
-        const now = Tone.now();
+        const now = samplerRef.current.now();
         samplerRef.current.releaseAll();
 
         // Strum each chord

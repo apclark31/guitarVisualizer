@@ -5,8 +5,7 @@
  * AppHeader and outer layout are handled by AppShell.
  */
 
-import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
-import * as Tone from 'tone';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import { Fretboard } from './components/visuals/Fretboard';
 import { ControlPanel } from './components/controls/ControlPanel';
 import { ChordHeader } from './components/controls/ChordHeader';
@@ -18,7 +17,6 @@ import { useAudioEngine } from './hooks/useAudioEngine';
 import { LibrarySheet, LibrarySheetProvider } from '../../shared/components/LibrarySheet';
 import { useChordLibraryTabs } from './components/library/useChordLibraryTabs';
 import { decodeTuningFromUrl, decodeKeyFromUrl, encodeTuningForUrl, encodeKeyForUrl } from './config/constants';
-import { unlockIOSAudio } from '../../shared/lib/ios-audio-unlock';
 import { getChordIntervalEntries } from '../../shared/lib/interval-map-utils';
 import type { StringIndex, GuitarStringState, TuningChangeMode } from './types';
 import styles from './ChordsContent.module.css';
@@ -26,7 +24,6 @@ import styles from './ChordsContent.module.css';
 export function ChordsContent() {
   const { restoreFromUrl, guitarStringState, targetRoot, targetQuality, currentVoicingIndex, availableVoicings, setVoicingIndex, isCustomShape, suggestions, setTuning } = useMusicStore();
   const { tuning, keyContext, setMatchCount } = useSharedStore();
-  const audioWarmedRef = useRef(false);
   const { isLoaded, playChord, playFretNote, playNote, playNotes } = useAudioEngine();
   const [copied, setCopied] = useState(false);
 
@@ -188,32 +185,6 @@ export function ChordsContent() {
       window.history.replaceState({}, '', window.location.pathname);
     }
   }, [restoreFromUrl]);
-
-  // iOS PWA fix: Pre-warm audio context on first touch
-  useEffect(() => {
-    const warmUpAudio = async () => {
-      if (audioWarmedRef.current) return;
-      audioWarmedRef.current = true;
-
-      unlockIOSAudio();
-
-      if (Tone.getContext().state !== 'running') {
-        try {
-          await Tone.start();
-        } catch {
-          // Audio pre-warm failed silently
-        }
-      }
-    };
-
-    document.addEventListener('touchstart', warmUpAudio, { once: true });
-    document.addEventListener('click', warmUpAudio, { once: true });
-
-    return () => {
-      document.removeEventListener('touchstart', warmUpAudio);
-      document.removeEventListener('click', warmUpAudio);
-    };
-  }, []);
 
   return (
     <div className={styles.modeContent}>

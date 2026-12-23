@@ -47,7 +47,7 @@ export function ScalesContent() {
   const { tuning } = useSharedStore();
 
   // Audio engine
-  const { isLoaded, playScale, playNote, startAudio } = useScaleAudioEngine();
+  const { isLoaded, playScale, playNote } = useScaleAudioEngine();
 
   // Track currently playing note for visual highlighting
   const [activeNotePosition, setActiveNotePosition] = useState<{ stringIndex: number; fret: number } | null>(null);
@@ -152,21 +152,6 @@ export function ScalesContent() {
 
   // Library tabs
   const scaleTabs = useScaleLibraryTabs({ onSelectTuning: handleTuningSelect });
-
-  // Pre-warm audio context on first touch (iOS PWA requirement)
-  useEffect(() => {
-    const handleFirstTouch = () => {
-      startAudio();
-      document.removeEventListener('touchstart', handleFirstTouch);
-      document.removeEventListener('mousedown', handleFirstTouch);
-    };
-    document.addEventListener('touchstart', handleFirstTouch, { passive: true });
-    document.addEventListener('mousedown', handleFirstTouch);
-    return () => {
-      document.removeEventListener('touchstart', handleFirstTouch);
-      document.removeEventListener('mousedown', handleFirstTouch);
-    };
-  }, [startAudio]);
 
   // Compute scale info and highlighted notes
   const scaleInfo = useMemo(() => {
