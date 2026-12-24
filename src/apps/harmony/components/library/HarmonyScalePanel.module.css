@@ -1,12 +1,72 @@
+/* HarmonyScalePanel - reuses the chord picker's toggle and the tuning list's rows */
+
 .panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.power {
+  padding: 8px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--outline);
+  flex-shrink: 0;
+}
+
+.toggle {
+  display: flex;
+  gap: 4px;
+}
+
+.toggleButton {
+  composes: scopeBtn from '../controls/HarmonyChordPicker.module.css';
+  padding-inline: 4px;
+  white-space: nowrap;
+}
+
+.toggleActive {
+  composes: scopeBtnActive from '../controls/HarmonyChordPicker.module.css';
+}
+
+.scales {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 16px;
+  padding: 0.5rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.scale {
+  composes: presetButton from '../../../../shared/components/LibrarySheet/panels/TuningPanel.module.css';
+}
+
+.scaleActive {
+  composes: presetActive from '../../../../shared/components/LibrarySheet/panels/TuningPanel.module.css';
+}
+
+.scaleNameActive {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.scaleNotes {
+  composes: presetNotes from '../../../../shared/components/LibrarySheet/panels/TuningPanel.module.css';
+}
+
+.options {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
-  align-content: start;
-  gap: 20px 28px;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding: 4px 12px 14px;
+  border-top: 1px solid var(--outline);
+  flex-shrink: 0;
+}
+
+.optionTitle {
+  composes: categoryTitle from '../../../../shared/components/LibrarySheet/panels/TuningPanel.module.css';
 }
 
 .empty {
