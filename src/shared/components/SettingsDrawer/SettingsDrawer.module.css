@@ -70,61 +70,6 @@
   gap: 24px;
 }
 
-.setting {
-  margin: 0;
-  padding: 0;
-  border: none;
-  min-width: 0;
-}
-
-.label {
-  padding: 0;
-  margin-bottom: 8px;
-  font-family: var(--font-ui);
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--on-surface);
-}
-
-.options {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px;
-  padding: 4px;
-  background: var(--surface-container-high);
-  border-radius: var(--radius-md);
-}
-
-.option {
-  min-height: 40px;
-  padding: 8px;
-  background: transparent;
-  border: none;
-  border-radius: var(--radius-md);
-  color: var(--on-surface-muted);
-  font-family: var(--font-ui);
-  font-size: 0.875rem;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.option:hover {
-  color: var(--on-surface);
-}
-
-.optionActive,
-.optionActive:hover {
-  background: var(--primary);
-  color: var(--on-primary);
-}
-
-.hint {
-  margin: 8px 0 0;
-  font-size: 0.8125rem;
-  line-height: 1.45;
-  color: var(--on-surface-muted);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .drawer {
     transition: none;

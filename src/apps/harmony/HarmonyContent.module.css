@@ -266,6 +266,12 @@
   border-color: var(--primary);
 }
 
+/* Scale overlay is on */
+.scaleBtnOn {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
 /* ── Mobile ───────────────────────────────────────────────── */
 
 @media (max-width: 767px) {

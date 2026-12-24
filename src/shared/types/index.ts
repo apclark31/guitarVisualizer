@@ -38,6 +38,8 @@ export interface HighlightedNote {
   interval?: string;
   isRoot?: boolean;
   color?: string;
+  /** Draw quietly, as background to the main notes: a small gray dot, or an outlined note */
+  emphasis?: 'dot' | 'ring';
 }
 
 /** Key types (major/minor) */

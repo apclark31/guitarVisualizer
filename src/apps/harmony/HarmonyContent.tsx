@@ -5,7 +5,7 @@
  * Reads key context from shared store, manages progression state in useHarmonyStore.
  */
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useSharedStore } from '../../shared/store';
 import { useHarmonyStore } from './store/useHarmonyStore';
@@ -20,6 +20,7 @@ import { useHarmonyLibraryTabs } from './components/library/useHarmonyLibraryTab
 import { getPresetById } from './config/presets';
 import { PositionNav } from '../../shared/components/PositionNav/PositionNav';
 import { decodeKeyFromUrl, encodeKeyForUrl } from '../chords/config/constants';
+import { getScaleOverlay, resolveOverlayScale } from './lib/scale-overlay';
 import { warmLinkPreview } from '../../shared/lib/link-preview';
 import styles from './HarmonyContent.module.css';
 
@@ -43,6 +44,7 @@ export function HarmonyContent() {
     playingChordId,
     guitarStringState,
     displayMode,
+    scaleOverlay,
     addChord,
     addCustomChord,
     removeChord,
@@ -95,6 +97,16 @@ export function HarmonyContent() {
   // Get selected chord for voicing nav
   const selectedChord = progression.find(c => c.id === selectedChordId);
   const rootNote = selectedChord?.root ?? null;
+
+  // Scale shown behind the current chord
+  const overlayNotes = useMemo(
+    () => getScaleOverlay(scaleOverlay, keyContext, tuning, guitarStringState, rootNote),
+    [scaleOverlay, keyContext, tuning, guitarStringState, rootNote]
+  );
+  const overlayLabel =
+    scaleOverlay.isOn && keyContext
+      ? `${keyContext.root} ${resolveOverlayScale(keyContext.type, scaleOverlay.scaleType).label}`
+      : 'Off';
 
   // Handle play/stop
   const handlePlayStop = async () => {
@@ -242,6 +254,7 @@ export function HarmonyContent() {
           tuning={tuning}
           displayMode={displayMode}
           rootNote={rootNote}
+          highlightedNotes={overlayNotes}
           interactive={false}
         />
       </div>
@@ -300,6 +313,14 @@ export function HarmonyContent() {
               onClick={() => openLibrary('presets')}
             >
               Presets
+            </button>
+          )}
+          {keyContext && (
+            <button
+              className={`${styles.presetsBtn} ${scaleOverlay.isOn ? styles.scaleBtnOn : ''}`}
+              onClick={() => openLibrary('scale')}
+            >
+              Scale: {overlayLabel}
             </button>
           )}
           <button

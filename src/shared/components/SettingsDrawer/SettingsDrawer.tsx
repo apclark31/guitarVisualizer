@@ -9,40 +9,12 @@ import { useEffect } from 'react';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { useTheme } from '../../hooks/useTheme';
 import { useSharedStore } from '../../store/useSharedStore';
+import { SegmentedSetting } from '../SegmentedSetting/SegmentedSetting';
 import styles from './SettingsDrawer.module.css';
 
 interface SettingsDrawerProps {
   isOpen: boolean;
   onClose: () => void;
-}
-
-interface SettingProps<T extends string> {
-  label: string;
-  hint?: string;
-  value: T;
-  options: ReadonlyArray<{ value: T; label: string }>;
-  onChange: (value: T) => void;
-}
-
-function Setting<T extends string>({ label, hint, value, options, onChange }: SettingProps<T>) {
-  return (
-    <fieldset className={styles.setting}>
-      <legend className={styles.label}>{label}</legend>
-      <div className={styles.options}>
-        {options.map((option) => (
-          <button
-            key={option.value}
-            className={`${styles.option} ${option.value === value ? styles.optionActive : ''}`}
-            aria-pressed={option.value === value}
-            onClick={() => onChange(option.value)}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
-      {hint && <p className={styles.hint}>{hint}</p>}
-    </fieldset>
-  );
 }
 
 export function SettingsDrawer({ isOpen, onClose }: SettingsDrawerProps) {
@@ -77,7 +49,7 @@ export function SettingsDrawer({ isOpen, onClose }: SettingsDrawerProps) {
           </button>
         </div>
         <div className={styles.body}>
-          <Setting
+          <SegmentedSetting
             label="Neck size"
             hint={
               isMobile
@@ -91,7 +63,7 @@ export function SettingsDrawer({ isOpen, onClose }: SettingsDrawerProps) {
             ]}
             onChange={setNeckView}
           />
-          <Setting
+          <SegmentedSetting
             label="Playing hand"
             value={handedness}
             options={[
@@ -100,7 +72,7 @@ export function SettingsDrawer({ isOpen, onClose }: SettingsDrawerProps) {
             ]}
             onChange={setHandedness}
           />
-          <Setting
+          <SegmentedSetting
             label="Theme"
             value={theme}
             options={[

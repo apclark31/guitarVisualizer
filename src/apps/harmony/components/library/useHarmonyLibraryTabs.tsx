@@ -1,11 +1,12 @@
 /**
  * useHarmonyLibraryTabs - Tab configuration for Harmony mode Library
  *
- * Returns [Library, Presets, Key, Tuning] tabs for LibrarySheet.
+ * Returns [Library, Presets, Key, Scale, Tuning] tabs for LibrarySheet.
  */
 
 import { HarmonyChordPanel } from './HarmonyChordPanel';
 import { HarmonyPresetsPanel } from './HarmonyPresetsPanel';
+import { HarmonyScalePanel } from './HarmonyScalePanel';
 import { KeyPanel } from '../../../../shared/components/LibrarySheet/panels/KeyPanel';
 import { TuningPanel } from '../../../../shared/components/LibrarySheet/panels/TuningPanel';
 import type { LibraryTab } from '../../../../shared/components/LibrarySheet';
@@ -45,6 +46,11 @@ export function useHarmonyLibraryTabs({
       id: 'key',
       label: 'Key',
       render: () => <KeyPanel />,
+    },
+    {
+      id: 'scale',
+      label: 'Scale',
+      render: () => <HarmonyScalePanel />,
     },
     {
       id: 'tuning',

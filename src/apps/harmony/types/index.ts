@@ -2,6 +2,18 @@
 
 import type { ChordVoicing } from '../../chords/types';
 import type { GuitarStringState, DisplayMode } from '../../../shared/types';
+import type { ScaleType } from '../../scales/store/useScaleStore';
+
+/** How the key's scale is shown behind the current chord */
+export interface ScaleOverlaySettings {
+  isOn: boolean;
+  /** Chosen scale, or null for the key's own major or minor scale */
+  scaleType: ScaleType | null;
+  /** Only frets around the chord, or everything */
+  range: 'chord' | 'neck';
+  /** Outline the chord's own notes where they appear elsewhere */
+  showRings: boolean;
+}
 
 /** A single chord in the progression */
 export interface ProgressionChord {
@@ -47,6 +59,7 @@ export interface HarmonyState {
   // Display
   guitarStringState: GuitarStringState;
   displayMode: DisplayMode;
+  scaleOverlay: ScaleOverlaySettings;
 
   // Actions
   addChord: (degree: number) => void;
@@ -57,6 +70,7 @@ export interface HarmonyState {
   setVoicingIndex: (chordId: string, index: number) => void;
   setTempo: (bpm: number) => void;
   setDisplayMode: (mode: DisplayMode) => void;
+  setScaleOverlay: (settings: Partial<ScaleOverlaySettings>) => void;
   loadPreset: (presetId: string) => void;
   setPlaying: (playing: boolean) => void;
   setPlayingChordId: (id: string | null) => void;

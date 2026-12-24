@@ -37,6 +37,11 @@ function getNoteName(fullNote: string): string {
 /** String thickness by index (0=low E, 5=high E) */
 const STRING_THICKNESS = [2.5, 2.0, 1.6, 1.3, 1.0, 0.8];
 
+/** Background notes (see HighlightedNote.emphasis), sized relative to a normal note */
+const QUIET_DOT_SCALE = 0.42;
+const RING_SCALE = 0.76;
+const QUIET_DOT_COLOR = '#857e7a';
+
 export interface FretboardProps {
   /** Current state of each guitar string */
   guitarStringState: GuitarStringState;
@@ -146,8 +151,9 @@ export function Fretboard({
     );
 
     // Also include highlighted notes (for scale display)
+    // but not background notes, which would pull the view away from the chord
     const highlightedFrets = (highlightedNotes || [])
-      .filter((n) => n.fret > 0)
+      .filter((n) => n.fret > 0 && !n.emphasis)
       .map((n) => n.fret);
 
     const allActiveFrets = [...activeFrets, ...highlightedFrets];
@@ -525,6 +531,45 @@ export function Fretboard({
 
       // Display note name or interval based on mode
       const label = displayMode === 'notes' ? note.note : (note.interval || note.note);
+
+      if (note.emphasis === 'dot') {
+        return (
+          <circle
+            key={`highlight-${note.stringIndex}-${note.fret}-${index}`}
+            cx={x}
+            cy={y}
+            r={DIM.DOT_RADIUS * QUIET_DOT_SCALE}
+            fill={QUIET_DOT_COLOR}
+            style={{ pointerEvents: 'none' }}
+          />
+        );
+      }
+
+      if (note.emphasis === 'ring') {
+        return (
+          <g key={`highlight-${note.stringIndex}-${note.fret}-${index}`} style={{ pointerEvents: 'none' }}>
+            <circle
+              cx={x}
+              cy={y}
+              r={DIM.DOT_RADIUS * RING_SCALE}
+              fill={COLORS.fretboard.background}
+              stroke={color}
+              strokeWidth={DIM.DOT_RADIUS * 0.16}
+            />
+            <text
+              x={x}
+              y={y + DIM.NOTE_FONT_SIZE * 0.32}
+              textAnchor="middle"
+              fill="#fff"
+              fontSize={DIM.NOTE_FONT_SIZE * 0.88}
+              fontWeight="bold"
+              fontFamily="monospace"
+            >
+              {label}
+            </text>
+          </g>
+        );
+      }
 
       return (
         <g key={`highlight-${note.stringIndex}-${note.fret}-${index}`} style={{ pointerEvents: 'none' }}>

@@ -83,6 +83,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
   // Display
   guitarStringState: { ...EMPTY_GUITAR_STATE },
   displayMode: 'notes',
+  scaleOverlay: { isOn: false, scaleType: null, range: 'chord', showRings: true },
 
   // Actions
   addChord: (degree: number) => {
@@ -212,6 +213,10 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
 
   setDisplayMode: (mode) => {
     set({ displayMode: mode });
+  },
+
+  setScaleOverlay: (settings) => {
+    set({ scaleOverlay: { ...get().scaleOverlay, ...settings } });
   },
 
   loadPreset: (presetId: string) => {
