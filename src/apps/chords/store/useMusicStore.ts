@@ -18,7 +18,7 @@ import { getVoicingsForChord } from '../lib/chord-data';
 import { detectChord } from '../lib/chord-detector';
 import { analyzeVoicing } from '../lib/voicing-analyzer';
 import { detectKeys, getNotesFromGuitarState } from '../../../shared/lib';
-import { getFamilyForType, FRET_COUNT } from '../config/constants';
+import { getFamilyForType, FRET_COUNT, STANDARD_TUNING } from '../config/constants';
 import { useSharedStore } from '../../../shared/store';
 import { Note } from '@tonaljs/tonal';
 
@@ -72,6 +72,11 @@ function analyzeGuitarState(
     voicingType: analysis.voicingType,
     keySuggestions: detectKeys(notes, bassNote, chordRoot),
   };
+}
+
+/** Whether the fretboard shows exactly this voicing, muted strings included */
+function isSameShape(state: GuitarStringState, voicing: ChordVoicing): boolean {
+  return voicing.frets.every((fret, i) => state[i as StringIndex] === fret);
 }
 
 /** Find voicing that best matches user's current fret positions */
@@ -571,11 +576,12 @@ export const useMusicStore = create<AppState>((set, get) => ({
   restoreFromUrl: (params) => {
     const { guitarState, tuning, tuningName, root, quality, voicingIndex, keyContext } = params;
     const sharedState = getSharedState();
-    const effectiveTuning = tuning || sharedState.tuning;
-    const effectiveTuningName = tuningName || sharedState.tuningName;
+    // Links leave the tuning out when it is standard, so don't fall back to the viewer's own
+    const effectiveTuning = tuning ?? STANDARD_TUNING;
+    const effectiveTuningName = tuningName ?? 'Standard';
 
     // Update shared store with restored tuning and key context
-    sharedState.setTuning([...effectiveTuning], effectiveTuningName);
+    sharedState.setTuningFromLink(effectiveTuning, effectiveTuningName);
     sharedState.setKeyContext(keyContext ?? null);
 
     // If chord selection is provided, restore as selected chord
@@ -583,12 +589,17 @@ export const useMusicStore = create<AppState>((set, get) => ({
       const family = getFamilyForType(quality) || '';
       const voicings = getVoicingsForChord(root, quality, 12, 'all', effectiveTuning);
 
-      // If a valid voicingIndex was provided, trust it (URL was generated with this index)
-      if (voicingIndex !== undefined && voicingIndex >= 0 && voicingIndex < voicings.length) {
-        const selectedVoicing = voicings[voicingIndex];
-
+      // Use the index only if it still points at the shared shape: the list of voicings
+      // for a chord can change between versions of the app
+      const hasSharedNotes = Object.values(guitarState).some((fret) => fret !== null);
+      const indexedVoicing = voicingIndex !== undefined ? voicings[voicingIndex] : undefined;
+      if (
+        voicingIndex !== undefined &&
+        indexedVoicing &&
+        (!hasSharedNotes || isSameShape(guitarState, indexedVoicing))
+      ) {
         set({
-          guitarStringState: voicingToGuitarState(selectedVoicing.frets),
+          guitarStringState: voicingToGuitarState(indexedVoicing.frets),
           targetRoot: root,
           targetFamily: family,
           targetQuality: quality,

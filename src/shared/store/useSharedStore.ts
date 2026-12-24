@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { PlaybackMode, Instrument, KeyContext, Handedness, NeckView } from '../types';
-import { STANDARD_TUNING } from '../config/constants';
+import { decodeTuningFromUrl, encodeTuningForUrl, STANDARD_TUNING } from '../config/constants';
 
 const HANDEDNESS_STORAGE_KEY = 'fret-atlas-handedness';
 
@@ -24,6 +24,20 @@ function getInitialNeckView(): NeckView | null {
     return null;
   }
 }
+
+const TUNING_STORAGE_KEY = 'fret-atlas-tuning';
+
+function getInitialTuning(): { tuning: string[]; name: string } {
+  try {
+    const stored = decodeTuningFromUrl(localStorage.getItem(TUNING_STORAGE_KEY) ?? '');
+    if (stored) return stored;
+  } catch {
+    // localStorage not available
+  }
+  return { tuning: [...STANDARD_TUNING], name: 'Standard' };
+}
+
+const initialTuning = getInitialTuning();
 
 /** Shared state used across Fret Atlas apps */
 export interface SharedState {
@@ -49,7 +63,10 @@ export interface SharedState {
   setNeckView: (view: NeckView) => void;
 
   // Tuning Actions
+  /** Change the tuning and remember it for next time */
   setTuning: (tuning: string[], name: string) => void;
+  /** Use a shared link's tuning without replacing the remembered one */
+  setTuningFromLink: (tuning: readonly string[], name: string) => void;
 
   // Audio Actions
   setAudioLoaded: (loaded: boolean) => void;
@@ -75,9 +92,9 @@ export interface SharedState {
  * Both Chord Compass and Scale Sage use this for tuning and audio settings.
  */
 export const useSharedStore = create<SharedState>((set) => ({
-  // Tuning State - defaults to Standard tuning
-  tuning: [...STANDARD_TUNING],
-  tuningName: 'Standard',
+  // Tuning State - last tuning chosen, or Standard
+  tuning: initialTuning.tuning,
+  tuningName: initialTuning.name,
 
   // Audio State
   isAudioLoaded: false,
@@ -113,6 +130,16 @@ export const useSharedStore = create<SharedState>((set) => ({
   // Tuning Actions
   setTuning: (tuning: string[], name: string) => {
     set({ tuning, tuningName: name });
+    try {
+      // encodeTuningForUrl returns '' for standard, which decodes back to the default
+      localStorage.setItem(TUNING_STORAGE_KEY, encodeTuningForUrl(tuning));
+    } catch {
+      // localStorage not available
+    }
+  },
+
+  setTuningFromLink: (tuning: readonly string[], name: string) => {
+    set({ tuning: [...tuning], tuningName: name });
   },
 
   // Audio Actions

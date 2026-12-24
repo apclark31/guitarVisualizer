@@ -19,7 +19,7 @@ import { getScaleIntervalEntries } from '../../shared/lib/interval-map-utils';
 import type { GuitarStringState, HighlightedNote, StringIndex } from '../../shared/types';
 import { getScale, SCALE_TYPE_DISPLAY } from './lib/scale-data';
 import { getPositionNotes, getPlaybackNotesWithPositions, type PlaybackNoteWithPosition } from './lib/scale-positions';
-import { decodeTuningFromUrl, encodeTuningForUrl } from '../../shared/config/constants';
+import { decodeTuningFromUrl, encodeTuningForUrl, STANDARD_TUNING } from '../../shared/config/constants';
 import { getNoteAtPosition } from '../../shared/lib';
 import { COLORS } from '../../shared/config/theme';
 import { Note } from '@tonaljs/tonal';
@@ -120,12 +120,14 @@ export function ScalesContent() {
       }
     }
 
+    // Links leave the tuning out when it is standard, so a link without one must not
+    // pick up the viewer's own tuning
     const tuningParam = params.get('t');
-    if (tuningParam) {
-      const decoded = decodeTuningFromUrl(tuningParam);
-      if (decoded) {
-        useSharedStore.getState().setTuning(decoded.tuning, decoded.name);
-      }
+    if (tuningParam || root) {
+      const decoded = decodeTuningFromUrl(tuningParam ?? '');
+      useSharedStore
+        .getState()
+        .setTuningFromLink(decoded?.tuning ?? STANDARD_TUNING, decoded?.name ?? 'Standard');
     }
   }, []);
 
