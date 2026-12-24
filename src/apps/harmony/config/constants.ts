@@ -1,0 +1,19 @@
+/** Tempo limits, in quarter notes per minute */
+export const MIN_TEMPO = 40;
+export const MAX_TEMPO = 240;
+
+/** Explorer song playback. Times are in seconds unless noted */
+export const SONG_PLAYBACK = {
+  /** Pause before the first note, so it is never cut off */
+  LEAD_IN: 0.1,
+  /** How far ahead notes are queued. Longer than a throttled timer tick */
+  LOOK_AHEAD: 0.4,
+  QUEUE_INTERVAL_MS: 100,
+  /** Tighter than the preview strum, so chords land with the melody */
+  STRUM_DELAY: 0.018,
+  MELODY_VELOCITY: 1,
+  CHORD_VELOCITY: 0.45,
+} as const;
+
+/** Width of one sixteenth note on the timeline, in px */
+export const TIMELINE_STEP_WIDTH = 14;

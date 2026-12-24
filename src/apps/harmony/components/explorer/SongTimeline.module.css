@@ -1,0 +1,196 @@
+/* SongTimeline - ruler and two lanes, sized to the space the header zone has under its title */
+
+.timeline {
+  --ruler: 13px;
+  --lane: 31px;
+  --lane-gap: 3px;
+
+  position: relative;
+  width: 100%;
+}
+
+.scroller {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.scroller::-webkit-scrollbar {
+  display: none;
+}
+
+/* Carousel cue: fade the edge that has more behind it */
+.fadeLeft {
+  mask-image: linear-gradient(90deg, transparent, #000 28px);
+}
+
+.fadeRight {
+  mask-image: linear-gradient(270deg, transparent, #000 28px);
+}
+
+.fadeLeft.fadeRight {
+  mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+}
+
+.grid {
+  position: relative;
+  height: calc(var(--ruler) + var(--lane) * 2 + var(--lane-gap));
+  margin: 0 auto;
+}
+
+.bar,
+.beat {
+  position: absolute;
+  bottom: 0;
+  border-left: 1px solid var(--outline-ghost);
+}
+
+.bar {
+  top: 0;
+  padding-left: 4px;
+  border-color: var(--outline-hover);
+  font-family: var(--font-ui);
+  font-size: 10px;
+  line-height: 12px;
+  color: var(--on-surface-muted);
+}
+
+.beat {
+  top: 8px;
+}
+
+.block {
+  position: absolute;
+  height: var(--lane);
+  padding: 0 2px 0 1px;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+/* Tap area reaches past the lane, to the ruler above and the neck below */
+.block::after {
+  content: '';
+  position: absolute;
+  inset: -1px 0;
+}
+
+.note {
+  top: var(--ruler);
+}
+
+.note::after {
+  top: calc(var(--ruler) * -1);
+}
+
+.chord {
+  top: calc(var(--ruler) + var(--lane) + var(--lane-gap));
+}
+
+.block > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 100%;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.note > span {
+  background: var(--surface-bright);
+  color: var(--on-surface);
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+.rest > span {
+  background: none;
+  border: 1px dashed var(--outline);
+}
+
+.chord > span {
+  background: var(--primary-bg);
+  color: var(--primary);
+  font-family: var(--font-ui);
+  font-weight: 600;
+}
+
+.chord small {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--on-surface-muted);
+}
+
+.selected > span {
+  border: 2px solid var(--primary);
+}
+
+.playing > span {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.playing small {
+  color: inherit;
+}
+
+.tied::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  left: -12px;
+  bottom: 1px;
+  width: 24px;
+  height: 7px;
+  border: 2px solid var(--on-surface);
+  border-top: none;
+  border-radius: 0 0 12px 12px;
+  pointer-events: none;
+}
+
+.playhead {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  background: var(--on-surface);
+  pointer-events: none;
+}
+
+/* Sits in the gap above the neck */
+.progress {
+  position: absolute;
+  bottom: -7px;
+  left: 50%;
+  width: 120px;
+  height: 3px;
+  margin-left: -60px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--surface-container-high);
+}
+
+.progress > div {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 2px;
+  background: var(--on-surface-muted);
+}
+
+@media (max-width: 767px) {
+  .timeline {
+    --ruler: 11px;
+    --lane: 27px;
+    --lane-gap: 2px;
+
+    /* Uses the gap above the neck, which stays where it is */
+    margin-bottom: -7px;
+  }
+}

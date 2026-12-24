@@ -9,9 +9,12 @@ import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useSharedStore } from '../../shared/store';
 import { useHarmonyStore } from './store/useHarmonyStore';
+import { useExplorerStore } from './store/useExplorerStore';
 import { ProgressionBuilder } from './components/controls/ProgressionBuilder';
 import { ProgressionTimeline } from './components/visuals/ProgressionTimeline';
 import { ChordCard } from './components/visuals/ChordCard';
+import { HarmonyTitle } from './components/controls/HarmonyTitle';
+import { ExplorerView } from './components/explorer/ExplorerView';
 import { TempoControl } from './components/controls/TempoControl';
 import { useHarmonyAudioEngine } from './hooks/useHarmonyAudioEngine';
 import { Fretboard } from '../../shared/components/Fretboard';
@@ -58,9 +61,10 @@ export function HarmonyContent() {
     restoreFromUrl,
   } = useHarmonyStore();
 
-  // Audio engine
-  const { isLoaded, startAudio, playProgression, stopProgression, playChord, playNote, playNotes } =
-    useHarmonyAudioEngine();
+  // Audio engine, shared with the Explorer view
+  const audio = useHarmonyAudioEngine();
+  const { isLoaded, startAudio, playProgression, stopProgression, playChord, playNote, playNotes } = audio;
+  const view = useExplorerStore((state) => state.view);
 
   // Set document title
   useEffect(() => {
@@ -198,25 +202,18 @@ export function HarmonyContent() {
   };
 
   const preset = activePresetId ? getPresetById(activePresetId) : null;
-  const keyLabel = keyContext
-    ? `${keyContext.root} ${keyContext.type === 'major' ? 'Major' : 'Minor'}`
-    : 'No Key Selected';
   const presetLabel = preset?.name ?? (keyContext ? 'Custom Progression' : null);
+
+  if (view === 'explorer') return <ExplorerView audio={audio} />;
 
   return (
     <div className={styles.harmonyLayout}>
       <div className={styles.headerZone}>
-        <div className={styles.headerLine}>
-          <span className={`${styles.headerKey} ${!keyContext ? styles.headerKeyMuted : ''}`}>
-            {keyLabel}
-          </span>
-          {presetLabel && (
-            <>
-              <span className={styles.headerDot}>&middot;</span>
-              <span className={styles.headerPreset}>{presetLabel}</span>
-            </>
-          )}
-        </div>
+        <HarmonyTitle
+          keyContext={keyContext}
+          name={presetLabel}
+          onOpen={() => openLibrary('presets')}
+        />
         <ProgressionTimeline>
           {progression.length > 0 ? (
             progression.map((chord) => (
