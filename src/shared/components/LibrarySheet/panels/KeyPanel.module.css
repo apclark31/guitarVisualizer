@@ -108,6 +108,11 @@
   color: var(--on-surface);
 }
 
+.clearButton:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
 .applyButton {
   padding: 0.875rem;
   background: var(--primary);

@@ -1,6 +1,13 @@
 /** Tempo limits, in quarter notes per minute */
 export const MIN_TEMPO = 40;
 export const MAX_TEMPO = 240;
+export const DEFAULT_TEMPO = 100;
+
+/** How many edits can be undone */
+export const UNDO_LIMIT = 100;
+
+/** Length of the first note in a new melody, in sixteenth notes: a quarter note */
+export const DEFAULT_NOTE_LENGTH = 4;
 
 /** Explorer song playback. Times are in seconds unless noted */
 export const SONG_PLAYBACK = {

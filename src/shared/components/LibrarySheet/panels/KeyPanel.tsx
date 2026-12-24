@@ -7,7 +7,7 @@
 
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useSharedStore } from '../../../store';
-import type { KeyType } from '../../../types';
+import type { KeyContext, KeyType } from '../../../types';
 import styles from './KeyPanel.module.css';
 
 const ROOT_OPTIONS = [
@@ -30,7 +30,14 @@ const TYPE_OPTIONS: { value: KeyType; label: string }[] = [
   { value: 'minor', label: 'Minor' },
 ];
 
-export function KeyPanel() {
+interface KeyPanelProps {
+  /** Called after a key is chosen, once the shared key has changed */
+  onSelect?: (key: KeyContext) => void;
+  /** Off where something always needs a key, like an open melody */
+  canClear?: boolean;
+}
+
+export function KeyPanel({ onSelect, canClear = true }: KeyPanelProps) {
   const { keyContext, setKeyContext, closeLibrary } = useSharedStore();
 
   const [pendingRoot, setPendingRoot] = useState(keyContext?.root || 'C');
@@ -56,8 +63,10 @@ export function KeyPanel() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleApply = useCallback(() => {
-    setKeyContext({ root: pendingRoot, type: pendingType });
+    const key = { root: pendingRoot, type: pendingType };
+    setKeyContext(key);
     closeLibrary();
+    onSelect?.(key);
   }, [pendingRoot, pendingType, setKeyContext, closeLibrary]);
 
   const handleClear = useCallback(() => {
@@ -103,7 +112,7 @@ export function KeyPanel() {
 
       {/* Actions */}
       <div className={styles.actions}>
-        <button className={styles.clearButton} onClick={handleClear}>
+        <button className={styles.clearButton} onClick={handleClear} disabled={!canClear}>
           Clear
         </button>
         <button className={styles.applyButton} onClick={handleApply} data-tour="key-apply">

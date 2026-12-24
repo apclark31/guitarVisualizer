@@ -6,7 +6,6 @@
 
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, Ref } from 'react';
-import { Note } from '@tonaljs/tonal';
 import { TIMELINE_STEP_WIDTH } from '../../config/constants';
 import { getChordName, getChordNumeral } from '../../lib/chord-labels';
 import {
@@ -17,12 +16,16 @@ import {
   isChordTied,
   isNoteTied,
 } from '../../lib/song-timeline';
+import { getNoteName } from '../../lib/note-names';
 import type { Song } from '../../types/song';
 import styles from './SongTimeline.module.css';
 
 /** Keep the playhead this far into the view (0 = left edge, 1 = right edge) */
 const FOLLOW_START = 0.15;
 const FOLLOW_END = 0.8;
+
+/** Keep a selected note clear of the faded edges, in px */
+const EDGE_ROOM = 30;
 
 export interface SongTimelineHandle {
   /** Move the playhead, or hide it with null. Skips React, as it runs every frame */
@@ -34,6 +37,8 @@ interface SongTimelineProps {
   selectedNoteId: string | null;
   selectedChordId: string | null;
   isPlaying: boolean;
+  /** Changes when another song opens, which scrolls back to the start */
+  openCount: number;
   onSelectNote: (noteId: string) => void;
   onSelectChord: (chordId: string) => void;
   ref?: Ref<SongTimelineHandle>;
@@ -49,6 +54,7 @@ export function SongTimeline({
   selectedNoteId,
   selectedChordId,
   isPlaying,
+  openCount,
   onSelectNote,
   onSelectChord,
   ref,
@@ -61,7 +67,6 @@ export function SongTimeline({
   const barLength = getBarLength(song.timeSignature);
   const beatLength = getBeatLength(song.timeSignature);
   const timedMelody = useMemo(() => getTimedMelody(song.melody), [song.melody]);
-  const preferFlats = song.key.root.includes('b') || ['Fmajor', 'Dminor', 'Gminor', 'Cminor'].includes(song.key.root + song.key.type);
 
   const updateScroll = useCallback(() => {
     const el = scrollRef.current;
@@ -73,7 +78,23 @@ export function SongTimeline({
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollLeft = 0;
     updateScroll();
-  }, [song.id, songLength, updateScroll]);
+  }, [openCount, updateScroll]);
+
+  useEffect(updateScroll, [songLength, updateScroll]);
+
+  // Keep the selected note in view while editing
+  const selected = timedMelody.find(({ note }) => note.id === selectedNoteId);
+  const selectedStart = selected?.start;
+  const selectedEnd = selected && selected.start + selected.note.length;
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || isPlaying || selectedStart === undefined || selectedEnd === undefined) return;
+    const left = selectedStart * TIMELINE_STEP_WIDTH;
+    const right = selectedEnd * TIMELINE_STEP_WIDTH;
+    if (left < el.scrollLeft + EDGE_ROOM || right > el.scrollLeft + el.clientWidth - EDGE_ROOM) {
+      el.scrollTo({ left: left - el.clientWidth / 2, behavior: 'smooth' });
+    }
+  }, [selectedStart, selectedEnd, isPlaying]);
 
   useEffect(() => {
     window.addEventListener('resize', updateScroll);
@@ -118,9 +139,7 @@ export function SongTimeline({
             </div>
           ))}
           {timedMelody.map(({ note, start }, index) => {
-            const name = note.midi === null
-              ? null
-              : Note.pitchClass(preferFlats ? Note.fromMidi(note.midi) : Note.fromMidiSharps(note.midi));
+            const name = note.midi === null ? null : getNoteName(note.midi, song.key);
             const isTied = isNoteTied(song.melody, index);
             return (
               <button

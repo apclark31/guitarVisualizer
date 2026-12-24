@@ -6,7 +6,6 @@
 
 import { useSharedStore } from '../../../../shared/store';
 import { PRESETS } from '../../config/presets';
-import { HarmonyViewSwitch } from './HarmonyViewSwitch';
 import styles from './HarmonyPresetsPanel.module.css';
 
 interface HarmonyPresetsPanelProps {
@@ -28,27 +27,24 @@ export function HarmonyPresetsPanel({ activePresetId, onSelectPreset }: HarmonyP
   };
 
   return (
-    <>
-      <HarmonyViewSwitch />
-      <div className={styles.presetsPanel}>
-        <div className={styles.grid}>
-          {PRESETS.map((preset) => (
-            <button
-              key={preset.id}
-              className={`${styles.presetCard} ${preset.id === activePresetId ? styles.active : ''}`}
-              onClick={() => handleSelect(preset.id)}
-            >
-              <div className={styles.presetName}>{preset.name}</div>
-              <div className={styles.presetDegrees}>
-                {preset.degrees.join(' - ')}
-              </div>
-              {preset.description && (
-                <div className={styles.presetDesc}>{preset.description}</div>
-              )}
-            </button>
-          ))}
-        </div>
+    <div className={styles.presetsPanel}>
+      <div className={styles.grid}>
+        {PRESETS.map((preset) => (
+          <button
+            key={preset.id}
+            className={`${styles.presetCard} ${preset.id === activePresetId ? styles.active : ''}`}
+            onClick={() => handleSelect(preset.id)}
+          >
+            <div className={styles.presetName}>{preset.name}</div>
+            <div className={styles.presetDegrees}>
+              {preset.degrees.join(' - ')}
+            </div>
+            {preset.description && (
+              <div className={styles.presetDesc}>{preset.description}</div>
+            )}
+          </button>
+        ))}
       </div>
-    </>
+    </div>
   );
 }

@@ -212,7 +212,7 @@ export function HarmonyContent() {
         <HarmonyTitle
           keyContext={keyContext}
           name={presetLabel}
-          onOpen={() => openLibrary('presets')}
+          onOpen={() => openLibrary(keyContext ? 'presets' : 'key')}
         />
         <ProgressionTimeline>
           {progression.length > 0 ? (
