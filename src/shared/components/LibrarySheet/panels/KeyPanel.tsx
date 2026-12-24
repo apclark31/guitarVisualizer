@@ -67,7 +67,7 @@ export function KeyPanel({ onSelect, canClear = true }: KeyPanelProps) {
     setKeyContext(key);
     closeLibrary();
     onSelect?.(key);
-  }, [pendingRoot, pendingType, setKeyContext, closeLibrary]);
+  }, [pendingRoot, pendingType, setKeyContext, closeLibrary, onSelect]);
 
   const handleClear = useCallback(() => {
     setKeyContext(null);
