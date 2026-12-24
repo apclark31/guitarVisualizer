@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MelodyNote, Song } from '../types/song';
 import {
-  addNote, changeKey, deleteNote, getKeyChromas, getTiedRange, isDotted, makeRest, repeatNote, setLength, setPitch, stepPitch, toggleDot, toggleTie,
+  changeKey, deleteNote, getKeyChromas, getTiedRange, insertNote, isDotted, makeRest, repeatNote, setLength, setPitch, stepPitch, toggleDot, toggleTie,
 } from './melody-edit';
 
 const melodyOf = (...pitches: (number | null | string)[]): MelodyNote[] =>
@@ -27,15 +27,17 @@ describe('lengths', () => {
 });
 
 describe('adding and removing', () => {
-  it('adds after the selected note, with its length, and selects it', () => {
-    const { melody, selected } = addNote(setLength(melodyOf(60, 62), 0, 8).melody, 0, 64, SPOT, 4);
+  it('fills the slot and moves later notes along', () => {
+    const { melody, selected } = insertNote(melodyOf(60, 62), 1, { midi: 64, position: SPOT, length: 8 });
     expect(show(melody)).toBe('60 64 62');
     expect([selected, melody[1].length, melody[1].position]).toEqual([1, 8, SPOT]);
   });
 
-  it('starts an empty melody', () => {
-    const { melody, selected } = addNote([], -1, 60, SPOT, 4);
-    expect([show(melody), selected, melody[0].length]).toEqual(['60', 0, 4]);
+  it('works at the start, at the end, and in an empty melody', () => {
+    const rest = { midi: null, length: 4 };
+    expect(show(insertNote(melodyOf(60), 0, rest).melody)).toBe('- 60');
+    expect(show(insertNote(melodyOf(60), 1, rest).melody)).toBe('60 -');
+    expect(show(insertNote([], 0, { midi: 60, length: 4 }).melody)).toBe('60');
   });
 
   it('gives every new note its own id', () => {
@@ -76,7 +78,7 @@ describe('ties', () => {
   it('drops a tie when its partner goes away', () => {
     expect(show(makeRest(melodyOf(60, '60~'), 0).melody)).toBe('- 60');
     expect(show(deleteNote(melodyOf(60, '60~'), 0).melody)).toBe('60');
-    expect(show(addNote(melodyOf(60, '60~'), 0, 62, SPOT, 4).melody)).toBe('60 62 60');
+    expect(show(insertNote(melodyOf(60, '60~'), 1, { midi: 62, length: 4 }).melody)).toBe('60 62 60');
   });
 
   it('repeats after the tied group, as a new attack', () => {

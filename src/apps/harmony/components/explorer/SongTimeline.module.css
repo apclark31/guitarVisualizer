@@ -112,6 +112,19 @@
   border: 1px dashed var(--outline);
 }
 
+.slot > span {
+  border: 2px dashed var(--outline-hover);
+  background: none;
+  color: var(--on-surface-muted);
+  font-size: 1.125rem;
+}
+
+.slotSelected > span {
+  border-color: var(--primary);
+  background: var(--primary-bg);
+  color: var(--primary);
+}
+
 .chord > span {
   background: var(--primary-bg);
   color: var(--primary);

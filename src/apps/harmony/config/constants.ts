@@ -9,6 +9,9 @@ export const UNDO_LIMIT = 100;
 /** Length of the first note in a new melody, in sixteenth notes: a quarter note */
 export const DEFAULT_NOTE_LENGTH = 4;
 
+/** Two taps on the same fret within this time add or update a note, in ms */
+export const DOUBLE_TAP_MS = 350;
+
 /** Explorer song playback. Times are in seconds unless noted */
 export const SONG_PLAYBACK = {
   /** Pause before the first note, so it is never cut off */

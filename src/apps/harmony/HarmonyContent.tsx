@@ -6,10 +6,9 @@
  */
 
 import { useEffect, useState, useCallback, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useSharedStore } from '../../shared/store';
 import { useHarmonyStore } from './store/useHarmonyStore';
-import { useExplorerStore } from './store/useExplorerStore';
 import { ProgressionBuilder } from './components/controls/ProgressionBuilder';
 import { ProgressionTimeline } from './components/visuals/ProgressionTimeline';
 import { ChordCard } from './components/visuals/ChordCard';
@@ -24,6 +23,7 @@ import { getPresetById } from './config/presets';
 import { PositionNav } from '../../shared/components/PositionNav/PositionNav';
 import { decodeKeyFromUrl, encodeKeyForUrl } from '../chords/config/constants';
 import { getScaleOverlay, resolveOverlayScale } from './lib/scale-overlay';
+import { getViewFromUrl, HARMONY_PATHS, loadLastView, storeLastView } from './lib/harmony-view';
 import { warmLinkPreview } from '../../shared/lib/link-preview';
 import styles from './HarmonyContent.module.css';
 
@@ -64,12 +64,26 @@ export function HarmonyContent() {
   // Audio engine, shared with the Explorer view
   const audio = useHarmonyAudioEngine();
   const { isLoaded, startAudio, playProgression, stopProgression, playChord, playNote, playNotes } = audio;
-  const view = useExplorerStore((state) => state.view);
+
+  // Which view is open. Null at the front door, before anyone has chosen
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
+  const view = getViewFromUrl(pathname, search);
+  const lastView = view ? null : loadLastView();
+
+  useEffect(() => {
+    if (!view) return;
+    storeLastView(view);
+    return () => {
+      stopProgression();
+      setPlaying(false);
+    };
+  }, [view, stopProgression, setPlaying]);
 
   // Set document title
   useEffect(() => {
-    document.title = 'Harmony | Fret Atlas';
-  }, []);
+    document.title = view === 'explorer' ? 'Harmony Explorer | Fret Atlas' : 'Harmony | Fret Atlas';
+  }, [view]);
 
   // Restore from URL on mount
   useEffect(() => {
@@ -204,6 +218,7 @@ export function HarmonyContent() {
   const preset = activePresetId ? getPresetById(activePresetId) : null;
   const presetLabel = preset?.name ?? (keyContext ? 'Custom Progression' : null);
 
+  if (lastView) return <Navigate to={HARMONY_PATHS[lastView]} replace />;
   if (view === 'explorer') return <ExplorerView audio={audio} />;
 
   return (
@@ -212,6 +227,7 @@ export function HarmonyContent() {
         <HarmonyTitle
           keyContext={keyContext}
           name={presetLabel}
+          emptyLabel={view ? undefined : 'Harmony'}
           onOpen={() => openLibrary(keyContext ? 'presets' : 'key')}
         />
         <ProgressionTimeline>
@@ -228,14 +244,29 @@ export function HarmonyContent() {
             ))
           ) : (
             <div className={styles.emptyHint}>
-              {keyContext ? 'Add chords below' : 'Choose a key to get started'}
+              {!view
+                ? 'Build a progression, or find chords for a melody'
+                : keyContext ? 'Add chords below' : 'Choose a key to get started'}
             </div>
           )}
         </ProgressionTimeline>
       </div>
 
       <div className={styles.fretboardSection}>
-        {!keyContext && progression.length === 0 && (
+        {!view && (
+          <div className={styles.fretboardOverlay}>
+            <p className={styles.fretboardOverlayText}>How do you want to start?</p>
+            <div className={styles.overlayButtons}>
+              <button className={styles.fretboardOverlayBtn} onClick={() => navigate(HARMONY_PATHS.progressions)}>
+                With chords
+              </button>
+              <button className={styles.fretboardOverlayBtn} onClick={() => navigate(HARMONY_PATHS.explorer)}>
+                With a melody
+              </button>
+            </div>
+          </div>
+        )}
+        {view && !keyContext && progression.length === 0 && (
           <div className={styles.fretboardOverlay}>
             <p className={styles.fretboardOverlayText}>Choose a key to get started</p>
             <button

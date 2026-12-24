@@ -4,7 +4,8 @@
   gap: 10px;
 }
 
-.strip {
+.strip,
+.mainRow {
   grid-column: 1 / -1;
   display: flex;
   gap: 6px;
@@ -12,6 +13,7 @@
 }
 
 .strip > button,
+.main,
 .option {
   border: 1px solid var(--outline-ghost);
   border-radius: var(--radius-md);
@@ -21,25 +23,34 @@
   cursor: pointer;
 }
 
-.strip > .add,
-.strip > .change {
-  padding: 0 16px;
-  font-size: 0.875rem;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.strip > .add {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--on-primary);
-}
-
 .strip > .move {
   flex-shrink: 0;
   width: 52px;
   font-size: 1.375rem;
   line-height: 1;
+}
+
+.strip > .done {
+  flex-shrink: 0;
+  padding: 0 12px;
+  border-color: var(--primary);
+  color: var(--primary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.main {
+  flex: 1;
+  padding: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.commit {
+  flex: 2;
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
 }
 
 .status {
@@ -56,6 +67,14 @@
   font-family: var(--font-display);
   font-size: 0.9375rem;
   font-weight: 700;
+}
+
+.status strong,
+.status span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .status span {
@@ -98,6 +117,7 @@
 }
 
 .option:disabled,
+.main:disabled,
 .strip > button:disabled {
   opacity: 0.35;
   cursor: default;
@@ -106,7 +126,7 @@
 @media (hover: hover) {
   .option:hover:not(:disabled, .on),
   .strip > .move:hover:not(:disabled),
-  .strip > .change:hover {
+  .main:hover:not(:disabled, .commit) {
     background: var(--surface-container-high);
   }
 }
@@ -122,8 +142,9 @@
     gap: 6px;
   }
 
-  .strip {
-    height: 46px;
+  .strip,
+  .mainRow {
+    height: 44px;
   }
 
   .option {

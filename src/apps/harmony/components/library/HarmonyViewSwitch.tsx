@@ -1,19 +1,21 @@
 /**
- * HarmonyViewSwitch - Progression | Explorer, at the top of Harmony's library
+ * HarmonyViewSwitch - Progressions | Explorer, at the top of Harmony's library
  */
 
-import { useExplorerStore } from '../../store/useExplorerStore';
-import type { HarmonyView } from '../../types/song';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { getViewFromUrl, HARMONY_PATHS } from '../../lib/harmony-view';
+import type { HarmonyView } from '../../lib/harmony-view';
 import styles from './HarmonyScalePanel.module.css';
 
 const VIEWS: ReadonlyArray<{ value: HarmonyView; label: string }> = [
-  { value: 'progression', label: 'Progression' },
+  { value: 'progressions', label: 'Progressions' },
   { value: 'explorer', label: 'Explorer' },
 ];
 
 export function HarmonyViewSwitch() {
-  const view = useExplorerStore((state) => state.view);
-  const setView = useExplorerStore((state) => state.setView);
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
+  const view = getViewFromUrl(pathname, search);
 
   return (
     <div className={styles.power}>
@@ -23,7 +25,7 @@ export function HarmonyViewSwitch() {
             key={value}
             className={`${styles.toggleButton} ${view === value ? styles.toggleActive : ''}`}
             aria-pressed={view === value}
-            onClick={() => setView(value)}
+            onClick={() => navigate(HARMONY_PATHS[value])}
           >
             {label}
           </button>

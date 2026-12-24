@@ -68,6 +68,11 @@
   margin: 0;
 }
 
+.overlayButtons {
+  display: flex;
+  gap: 8px;
+}
+
 .fretboardOverlayBtn {
   padding: 8px 20px;
   border-radius: var(--radius-md);

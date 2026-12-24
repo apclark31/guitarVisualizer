@@ -13,22 +13,37 @@ import type { GuitarStringState, KeyContext, StringIndex } from '../../../shared
 import { getVoicingsForChord } from '../../chords/lib/chord-data';
 import type { ChordVoicing } from '../../chords/types';
 import { getExampleById } from '../config/example-songs';
-import { DEFAULT_TEMPO, MAX_TEMPO, MIN_TEMPO, UNDO_LIMIT } from '../config/constants';
-import { changeKey, createId } from '../lib/melody-edit';
+import { DEFAULT_NOTE_LENGTH, DEFAULT_TEMPO, MAX_TEMPO, MIN_TEMPO, UNDO_LIMIT } from '../config/constants';
+import { changeKey, createId, insertNote } from '../lib/melody-edit';
 import type { MelodyEdit } from '../lib/melody-edit';
 import { getNoteSpots } from '../lib/song-timeline';
 import { getUniqueName, loadSavedSongs, storeSavedSongs } from '../lib/saved-songs';
-import type { ChordBlock, HarmonyView, MelodyNote, NeckPosition, Song, TimeSignature } from '../types/song';
+import type { ChordBlock, MelodyNote, NeckPosition, Song, TimeSignature } from '../types/song';
 
 const EMPTY_GUITAR_STATE: GuitarStringState = {
   0: null, 1: null, 2: null, 3: null, 4: null, 5: null,
 };
 
+/** The empty space a new note goes into */
+export interface MelodySlot {
+  /** Index in the melody the next note will get */
+  index: number;
+  length: number;
+}
+
+/** A step to go back to, with what was selected then */
+interface UndoStep {
+  song: Song;
+  selectedNoteId: string | null;
+  slot: MelodySlot | null;
+}
+
 export interface ExplorerState {
-  view: HarmonyView;
   /** The open song, or null before anything has been started */
   song: Song | null;
+  /** Either a note or the empty slot is selected while editing, never both */
   selectedNoteId: string | null;
+  slot: MelodySlot | null;
   selectedChordId: string | null;
   isPlaying: boolean;
 
@@ -42,11 +57,10 @@ export interface ExplorerState {
   openCount: number;
 
   savedSongs: Song[];
-  undoStack: Song[];
+  undoStack: UndoStep[];
   /** False when the browser refused to save */
   canSave: boolean;
 
-  setView: (view: HarmonyView) => void;
   openExample: (exampleId: string) => void;
   startSong: (key: KeyContext, timeSignature?: TimeSignature) => void;
   openSaved: (songId: string) => void;
@@ -55,6 +69,11 @@ export interface ExplorerState {
   renameSong: (songId: string, name: string) => void;
   deleteSong: (songId: string) => void;
   editMelody: (edit: (melody: readonly MelodyNote[], selected: number) => MelodyEdit) => void;
+  /** Put a note or rest in the slot, and move the slot past it */
+  fillSlot: (note: Pick<MelodyNote, 'midi' | 'position'>) => void;
+  /** Select the empty slot at this index. Its length follows the note before it */
+  openSlot: (index: number) => void;
+  setSlotLength: (length: number) => void;
   undo: () => void;
   setCandidate: (candidate: ExplorerState['candidate']) => void;
   setFocus: (focus: ExplorerState['focus']) => void;
@@ -86,11 +105,17 @@ export function getChordFrets(chord: ChordBlock | null, tuning: readonly string[
   );
 }
 
-/** What to select when a song opens */
+function getSlot(melody: readonly MelodyNote[], index: number): MelodySlot {
+  return { index, length: melody[index - 1]?.length ?? DEFAULT_NOTE_LENGTH };
+}
+
+/** What to select when a song opens: with chords, the start. Without, the place to go on writing */
 function getOpenState(song: Song | null) {
+  const isWriting = song !== null && song.chords.length === 0;
   return {
     song,
-    selectedNoteId: song?.melody.find((note) => note.midi !== null)?.id ?? null,
+    selectedNoteId: isWriting ? null : song?.melody.find((note) => note.midi !== null)?.id ?? null,
+    slot: isWriting ? getSlot(song.melody, song.melody.length) : null,
     selectedChordId: song?.chords[0]?.id ?? null,
     isPlaying: false,
     focus: song?.chords.length ? ('chords' as const) : ('melody' as const),
@@ -124,13 +149,10 @@ export const useExplorerStore = create<ExplorerState>((set, get) => {
   };
 
   return {
-    view: 'progression',
     ...getOpenState(saved.songs.find((s) => s.id === saved.lastOpenId) ?? null),
     openCount: 0,
     savedSongs: saved.songs,
     canSave: true,
-
-    setView: (view) => set({ view, isPlaying: false, isEditorOpen: false }),
 
     openExample: (exampleId) => {
       const song = getExampleById(exampleId);
@@ -159,7 +181,6 @@ export const useExplorerStore = create<ExplorerState>((set, get) => {
       set({
         savedSongs: songs,
         song: song?.id === songId ? { ...song, name: trimmed } : song,
-        undoStack: get().undoStack.map((s) => (s.id === songId ? { ...s, name: trimmed } : s)),
         canSave: storeSavedSongs({ songs, lastOpenId: song?.id ?? null }),
       });
     },
@@ -172,40 +193,55 @@ export const useExplorerStore = create<ExplorerState>((set, get) => {
     },
 
     editMelody: (edit) => {
-      const { song, savedSongs, selectedNoteId, undoStack } = get();
+      const { song, savedSongs, selectedNoteId, slot, undoStack } = get();
       if (!song) return;
       const { melody, selected } = edit(song.melody, song.melody.findIndex((n) => n.id === selectedNoteId));
 
       // The first edit makes it yours: a copy of an example, or a new melody worth saving
       let next: Song = { ...song, melody };
-      let previous = song;
       if (!isYours(song, savedSongs)) {
         const isExample = getExampleById(song.id) !== null;
         const name = getUniqueName(isExample ? `${song.name}, my version` : 'My melody', savedSongs);
         const id = isExample ? createId('song') : song.id;
         next = { ...next, id, name };
-        previous = { ...song, id, name };
         set({ savedSongs: [next, ...savedSongs] });
       }
 
       updateSong(next, {
         selectedNoteId: melody[selected]?.id ?? null,
+        // Nothing left to select, so wait for a first note
+        slot: melody.length ? null : getSlot(melody, 0),
         candidate: null,
-        undoStack: [...undoStack, previous].slice(-UNDO_LIMIT),
+        undoStack: [...undoStack, { song, selectedNoteId, slot }].slice(-UNDO_LIMIT),
       });
     },
 
+    fillSlot: (note) => {
+      const { slot, editMelody } = get();
+      if (!slot) return;
+      editMelody((melody) => insertNote(melody, slot.index, { ...note, length: slot.length }));
+      set({ selectedNoteId: null, slot: { ...slot, index: slot.index + 1 } });
+    },
+
+    openSlot: (index) => {
+      const { song } = get();
+      if (song) set({ selectedNoteId: null, slot: getSlot(song.melody, index), candidate: null });
+    },
+
+    setSlotLength: (length) => {
+      const { slot } = get();
+      if (slot) set({ slot: { ...slot, length } });
+    },
+
     undo: () => {
-      const { undoStack, song, selectedNoteId } = get();
-      const previous = undoStack[undoStack.length - 1];
-      if (!previous || !song) return;
-      const index = song.melody.findIndex((n) => n.id === selectedNoteId);
-      const selected =
-        previous.melody.find((n) => n.id === selectedNoteId) ?? previous.melody[Math.min(index, previous.melody.length) - 1] ?? previous.melody[0];
-      // Tempo and voicings aren't part of undo, so keep the current ones
-      updateSong({ ...song, melody: previous.melody }, {
+      const { undoStack, song } = get();
+      const step = undoStack[undoStack.length - 1];
+      if (!step || !song) return;
+      // Name, tempo and voicings aren't part of undo, so keep the current ones
+      updateSong({ ...song, melody: step.song.melody }, {
         undoStack: undoStack.slice(0, -1),
-        selectedNoteId: selected?.id ?? null,
+        selectedNoteId: step.selectedNoteId,
+        slot: step.slot,
         candidate: null,
       });
     },
@@ -214,7 +250,8 @@ export const useExplorerStore = create<ExplorerState>((set, get) => {
     setFocus: (focus) => set({ focus, candidate: null }),
     setEditorOpen: (isEditorOpen) => set({ isEditorOpen, candidate: null }),
 
-    select: (selectedNoteId, selectedChordId) => set({ selectedNoteId, selectedChordId, candidate: null }),
+    select: (selectedNoteId, selectedChordId) =>
+      set({ selectedNoteId, selectedChordId, slot: null, candidate: null }),
 
     setVoicingIndex: (chordId, voicingIndex) => {
       const { song } = get();
@@ -242,7 +279,7 @@ export const useExplorerStore = create<ExplorerState>((set, get) => {
       const isPlayable = (midi: number) => getNoteSpots(midi, tuning, FRET_COUNT).length > 0;
       // Earlier steps move too, so undo never jumps back to the old key
       updateSong(changeKey(song, key, isPlayable), {
-        undoStack: undoStack.map((s) => changeKey(s, key, isPlayable)),
+        undoStack: undoStack.map((step) => ({ ...step, song: changeKey(step.song, key, isPlayable) })),
         candidate: null,
       });
     },

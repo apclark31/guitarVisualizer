@@ -40,6 +40,8 @@ export interface HighlightedNote {
   color?: string;
   /** Draw quietly, as background to the main notes: a small gray dot, or an outlined note */
   emphasis?: 'dot' | 'ring';
+  /** Don't scroll the neck to this note, e.g. because it was just tapped */
+  keepsView?: boolean;
 }
 
 /** Key types (major/minor) */

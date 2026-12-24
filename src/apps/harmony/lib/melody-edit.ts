@@ -68,11 +68,11 @@ function insertAfter(melody: readonly MelodyNote[], index: number, note: Omit<Me
   return { melody: clearBrokenTies(next), selected: index + 1 };
 }
 
-/** Add a note after the selected one, with the same length */
-export function addNote(
-  melody: readonly MelodyNote[], selected: number, midi: number, position: NeckPosition, defaultLength: number
+/** Put a note, or a rest, in the empty slot at this index. Later notes move along */
+export function insertNote(
+  melody: readonly MelodyNote[], index: number, note: Pick<MelodyNote, 'midi' | 'length' | 'position'>
 ): MelodyEdit {
-  return insertAfter(melody, selected, { midi, position, length: melody[selected]?.length ?? defaultLength });
+  return insertAfter(melody, index - 1, note);
 }
 
 /** Give the selected note, and everything tied to it, another pitch or place on the neck */

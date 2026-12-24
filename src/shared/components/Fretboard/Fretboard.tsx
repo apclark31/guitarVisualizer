@@ -152,7 +152,7 @@ export function Fretboard({
     // Also include highlighted notes (for scale display)
     // but not background notes, which would pull the view away from the chord
     const highlightedFrets = (highlightedNotes || [])
-      .filter((n) => n.fret > 0 && !n.emphasis)
+      .filter((n) => n.fret > 0 && !n.emphasis && !n.keepsView)
       .map((n) => n.fret);
 
     const allActiveFrets = [...activeFrets, ...highlightedFrets];

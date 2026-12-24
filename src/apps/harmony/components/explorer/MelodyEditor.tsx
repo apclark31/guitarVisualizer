@@ -9,28 +9,34 @@ import { getBaseLength, isDotted, NOTE_LENGTHS, toggleDot } from '../../lib/melo
 import styles from './MelodyEditor.module.css';
 
 export interface MelodyEditorProps {
-  /** Name of the selected note, "Rest", or null with an empty melody */
-  selectedName: string | null;
-  isRest: boolean;
-  isTied: boolean;
-  length: number | null;
-  /** Where the selected note is, e.g. "Bar 1, beat 2" */
-  place: string | null;
+  /** What the buttons act on: the empty slot, a note, a rest, or nothing yet */
+  selection: 'slot' | 'note' | 'rest' | null;
+  /** What is selected and where, e.g. "A · Bar 1, beat 2" */
+  title: string;
   hint: string;
-  /** A note tapped on the neck but not in the melody yet */
-  candidateName: string | null;
-  isSamePitch: boolean;
+  length: number | null;
+  isTied: boolean;
+  isPlaying: boolean;
+  canPlay: boolean;
+  canUndo: boolean;
+  /** A note tapped on the neck is ready to add, or differs from the selected one */
+  canCommit: boolean;
   hasPrevious: boolean;
   hasNext: boolean;
+  /** Only where the editor can be closed */
+  onDone?: () => void;
   onMove: (step: 1 | -1) => void;
-  onAdd: () => void;
-  onChange: () => void;
+  onPlayStop: () => void;
+  onUndo: () => void;
+  /** Add to the slot, or update the selected note */
+  onCommit: () => void;
+  onDelete: () => void;
   onLength: (length: number) => void;
   onStep: (direction: 1 | -1) => void;
   onRest: () => void;
   onRepeat: () => void;
   onTie: () => void;
-  onDelete: () => void;
+  onInsert: () => void;
 }
 
 const LENGTH_LABELS: Record<(typeof NOTE_LENGTHS)[number], string> = {
@@ -67,51 +73,48 @@ const ICONS = {
   rest: 'M8 4l6 7-4 4 5 6c-4-2-7 0-4 4',
   repeat: 'M3 9h10v13H3zM8 9V5h11v13h-6',
   tie: 'M2 12c3 9 15 9 18 0',
-  delete: 'M4 8h14M8 8V5h6v3M6 8l1 15h8l1-15',
+  insert: 'M3 6v16M19 6v16M11 9v10M6 14h10',
 };
 
 export function MelodyEditor({
-  selectedName, isRest, isTied, length, place, hint, candidateName, isSamePitch, hasPrevious, hasNext,
-  onMove, onAdd, onChange, onLength, onStep, onRest, onRepeat, onTie, onDelete,
+  selection, title, hint, length, isTied, isPlaying, canPlay, canUndo, canCommit, hasPrevious, hasNext,
+  onDone, onMove, onPlayStop, onUndo, onCommit, onDelete, onLength, onStep, onRest, onRepeat, onTie, onInsert,
 }: MelodyEditorProps) {
-  const isEmpty = selectedName === null;
-  const hasPitch = !isEmpty && !isRest;
+  const hasNote = selection === 'note' || selection === 'rest';
+  const hasPitch = selection === 'note';
 
   const actions: { label: string; name?: string; icon: ReactNode; isEnabled: boolean; isOn?: boolean; onClick: () => void }[] = [
     { label: 'Down', name: 'Step down', icon: <ActionIcon path={ICONS.down} />, isEnabled: hasPitch, onClick: () => onStep(-1) },
     { label: 'Up', name: 'Step up', icon: <ActionIcon path={ICONS.up} />, isEnabled: hasPitch, onClick: () => onStep(1) },
-    { label: 'Rest', icon: <ActionIcon path={ICONS.rest} />, isEnabled: hasPitch, onClick: onRest },
-    { label: 'Repeat', icon: <ActionIcon path={ICONS.repeat} />, isEnabled: !isEmpty, onClick: onRepeat },
+    { label: 'Rest', icon: <ActionIcon path={ICONS.rest} />, isEnabled: hasPitch || selection === 'slot', onClick: onRest },
+    { label: 'Repeat', icon: <ActionIcon path={ICONS.repeat} />, isEnabled: hasNote, onClick: onRepeat },
     { label: 'Tie', icon: <ActionIcon path={ICONS.tie} />, isEnabled: hasPitch, isOn: isTied, onClick: onTie },
-    { label: 'Delete', icon: <ActionIcon path={ICONS.delete} />, isEnabled: !isEmpty, onClick: onDelete },
+    { label: 'Insert', name: 'Insert after', icon: <ActionIcon path={ICONS.insert} />, isEnabled: hasNote, onClick: onInsert },
   ];
 
   return (
     <div className={styles.editor}>
-      <div className={styles.strip} aria-live="polite">
-        {candidateName ? (
-          <>
-            <button className={styles.add} onClick={onAdd}>Add {candidateName}</button>
-            {!isEmpty && (
-              <button className={styles.change} onClick={onChange}>
-                {isSamePitch ? `Move ${candidateName} here` : `Change ${selectedName} to ${candidateName}`}
-              </button>
-            )}
-          </>
-        ) : (
-          <>
-            <button className={styles.move} onClick={() => onMove(-1)} disabled={!hasPrevious} aria-label="Previous note">
-              &lsaquo;
-            </button>
-            <div className={styles.status}>
-              <strong>{isEmpty ? 'Start your melody' : `${selectedName} · ${place}`}</strong>
-              <span>{isTied ? 'Tied notes change pitch together' : hint}</span>
-            </div>
-            <button className={styles.move} onClick={() => onMove(1)} disabled={!hasNext} aria-label="Next note">
-              &rsaquo;
-            </button>
-          </>
-        )}
+      <div className={styles.strip}>
+        <button className={styles.move} onClick={() => onMove(-1)} disabled={!hasPrevious} aria-label="Previous">
+          &lsaquo;
+        </button>
+        <div className={styles.status} aria-live="polite">
+          <strong>{title}</strong>
+          <span>{hint}</span>
+        </div>
+        <button className={styles.move} onClick={() => onMove(1)} disabled={!hasNext} aria-label="Next">
+          &rsaquo;
+        </button>
+        {onDone && <button className={styles.done} onClick={onDone}>Done</button>}
+      </div>
+
+      <div className={styles.mainRow}>
+        <button className={styles.main} onClick={onPlayStop} disabled={!canPlay}>{isPlaying ? 'Stop' : 'Play'}</button>
+        <button className={styles.main} onClick={onUndo} disabled={!canUndo}>Undo</button>
+        <button className={`${styles.main} ${styles.commit}`} onClick={onCommit} disabled={!canCommit}>
+          {hasNote ? 'Update' : 'Add'}
+        </button>
+        <button className={styles.main} onClick={onDelete} disabled={!hasNote}>Delete</button>
       </div>
 
       <div className={styles.grid} role="group" aria-label="Note length">

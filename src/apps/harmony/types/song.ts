@@ -4,9 +4,6 @@ import type { KeyContext, StringIndex } from '../../../shared/types';
 
 export type TimeSignature = '2/4' | '3/4' | '4/4' | '3/8' | '6/8' | '9/8' | '12/8';
 
-/** Which half of Harmony is on screen */
-export type HarmonyView = 'progression' | 'explorer';
-
 /** One place on the neck */
 export interface NeckPosition {
   stringIndex: StringIndex;

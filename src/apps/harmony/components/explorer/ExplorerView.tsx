@@ -15,10 +15,10 @@ import { COLORS } from '../../../../shared/config/theme';
 import { useSharedStore } from '../../../../shared/store';
 import { useIsMobile } from '../../../../shared/hooks/useIsMobile';
 import type { GuitarStringState, HighlightedNote, StringIndex } from '../../../../shared/types';
-import { DEFAULT_NOTE_LENGTH } from '../../config/constants';
+import { DEFAULT_NOTE_LENGTH, DOUBLE_TAP_MS } from '../../config/constants';
 import type { useHarmonyAudioEngine } from '../../hooks/useHarmonyAudioEngine';
 import {
-  addNote, deleteNote, getKeyChromas, getTieIndex, makeRest, repeatNote, setLength, setPitch, stepPitch, toggleTie,
+  deleteNote, getKeyChromas, getTieIndex, makeRest, repeatNote, setLength, setPitch, stepPitch, toggleTie,
 } from '../../lib/melody-edit';
 import type { MelodyEdit } from '../../lib/melody-edit';
 import { getNoteName } from '../../lib/note-names';
@@ -28,7 +28,7 @@ import {
 } from '../../lib/song-timeline';
 import { getChordFrets, getChordVoicings, useExplorerStore } from '../../store/useExplorerStore';
 import { useHarmonyStore } from '../../store/useHarmonyStore';
-import type { MelodyNote } from '../../types/song';
+import type { MelodyNote, NeckPosition } from '../../types/song';
 import { HarmonyTitle } from '../controls/HarmonyTitle';
 import { TempoControl } from '../controls/TempoControl';
 import { TimeSignatureControl } from '../controls/TimeSignatureControl';
@@ -42,6 +42,9 @@ import explorer from './ExplorerView.module.css';
 
 const EMPTY_NECK: GuitarStringState = { 0: null, 1: null, 2: null, 3: null, 4: null, 5: null };
 const KEY_NOTE_COLOR = '#857e7a';
+
+const isSamePlace = (a: NeckPosition | null, b: NeckPosition | null) =>
+  a?.stringIndex === b?.stringIndex && a?.fret === b?.fret;
 
 interface ExplorerViewProps {
   audio: ReturnType<typeof useHarmonyAudioEngine>;
@@ -60,9 +63,9 @@ export function ExplorerView({ audio }: ExplorerViewProps) {
   const scaleOverlay = useHarmonyStore((state) => state.scaleOverlay);
 
   const {
-    song, selectedNoteId, selectedChordId, isPlaying, focus, isEditorOpen, candidate, openCount, undoStack, canSave,
+    song, selectedNoteId, slot, selectedChordId, isPlaying, focus, isEditorOpen, candidate, openCount, undoStack, canSave,
     select, setPlaying, setTempo, setTimeSignature, setVoicingIndex, setKey, setFocus, setEditorOpen, setCandidate,
-    editMelody, undo,
+    editMelody, fillSlot, openSlot, setSlotLength, undo,
   } = useExplorerStore();
 
   // Harmony has one key: opening a song brings its key along
@@ -115,13 +118,21 @@ export function ExplorerView({ audio }: ExplorerViewProps) {
   const isInChord = marked !== null && shownFrets[marked.stringIndex] === marked.fret;
   const highlightedNotes: HighlightedNote[] =
     marked && !isInChord && key
-      ? [...backgroundNotes, { ...marked, note: getNoteName(marked.midi, key), color: COLORS.ui.primary }]
+      ? [...backgroundNotes, { ...marked, note: getNoteName(marked.midi, key), color: COLORS.ui.primary, keepsView: marked === candidate }]
       : backgroundNotes;
+
+  /** What was selected when the editor started playback, to go back to afterwards */
+  const returnToRef = useRef<{ noteId: string | null; slotIndex: number | null } | null>(null);
+  const lastTapRef = useRef<(NeckPosition & { time: number }) | null>(null);
 
   const stop = () => {
     stopProgression();
     setPlaying(false);
     timelineRef.current?.setPosition(null);
+    const returnTo = returnToRef.current;
+    returnToRef.current = null;
+    if (returnTo?.noteId) select(returnTo.noteId, selectedChordId);
+    else if (returnTo?.slotIndex != null) openSlot(returnTo.slotIndex);
   };
 
   // Stop when the view closes or another song opens
@@ -140,6 +151,7 @@ export function ExplorerView({ audio }: ExplorerViewProps) {
     }
     if (!song) return;
 
+    returnToRef.current = isEditing ? { noteId: selectedNoteId, slotIndex: slot?.index ?? null } : null;
     setPlaying(true);
     let lastNoteId: string | null | undefined;
     let lastChordId: string | null | undefined;
@@ -189,12 +201,32 @@ export function ExplorerView({ audio }: ExplorerViewProps) {
 
   const isPlayable = useCallback((midi: number) => getNoteSpots(midi, tuning, FRET_COUNT).length > 0, [tuning]);
 
-  /** Tapping the neck only listens. Adding the note is a separate step */
+  /** Add the tapped note to the slot, or give it to the selected note */
+  const commit = ({ midi, stringIndex, fret }: NonNullable<typeof candidate>) => {
+    const position = { stringIndex, fret };
+    if (slot) {
+      fillSlot({ midi, position });
+      playNote(Note.fromMidi(midi));
+    } else if (selectedNote && !(melodyMidi === midi && isSamePlace(melodyPosition, position))) {
+      edit((melody, selected) => setPitch(melody, selected, midi, position));
+    }
+  };
+
+  /** One tap only listens. A quick second tap on the same fret adds or updates */
   const handleFret = (stringIndex: StringIndex, fret: number) => {
     const open = Note.midi(tuning[stringIndex]);
     if (!key || open === null || fret < 0) return;
     const midi = open + fret;
     if (!getKeyChromas(key).includes(midi % 12)) return;
+
+    const lastTap = lastTapRef.current;
+    const time = performance.now();
+    if (lastTap && isSamePlace(lastTap, { stringIndex, fret }) && time - lastTap.time < DOUBLE_TAP_MS) {
+      lastTapRef.current = null;
+      commit({ stringIndex, fret, midi });
+      return;
+    }
+    lastTapRef.current = { stringIndex, fret, time };
     setCandidate({ stringIndex, fret, midi });
     playNote(Note.fromMidi(midi));
   };
@@ -252,53 +284,87 @@ export function ExplorerView({ audio }: ExplorerViewProps) {
     onSelectTuning: setTuning,
   });
 
-  const getPlace = () => {
-    if (!song || !selectedNote) return null;
-    const start = getTimedMelody(song.melody)[selectedIndex].start;
+  const melodyLength = song?.melody.length ?? 0;
+  /** Selected place in the melody. The slot sits before the note with the same index */
+  const cursor = slot ? slot.index : selectedIndex;
+
+  const handleOpenSlot = (index: number) => {
+    if (isPlaying) stop();
+    openSlot(index);
+    setFocus('melody');
+  };
+
+  const moveTo = (step: 1 | -1) => {
+    if (!song) return;
+    // From the slot, the next note is the one it sits in front of
+    const next = slot && step === 1 ? cursor : cursor + step;
+    const note = song.melody[next];
+    if (note) handleSelectNote(note.id);
+    else handleOpenSlot(next < 0 ? 0 : melodyLength);
+  };
+
+  const getTitle = () => {
+    if (!song || !key) return '';
+    if (melodyLength === 0) return 'First note';
+    if (cursor < 0) return 'Your melody';
+    const start = song.melody.slice(0, cursor).reduce((sum, note) => sum + note.length, 0);
     const barLength = getBarLength(song.timeSignature);
-    return `Bar ${Math.floor(start / barLength) + 1}, beat ${Math.floor((start % barLength) / getBeatLength(song.timeSignature)) + 1}`;
+    const bar = Math.floor(start / barLength) + 1;
+    const beat = Math.floor((start % barLength) / getBeatLength(song.timeSignature)) + 1;
+    const name = slot ? 'Next note' : melodyMidi === null ? 'Rest' : getNoteName(melodyMidi, key);
+    return `${name} · Bar ${bar}, beat ${beat}`;
   };
 
-  const tieIndex = song ? getTieIndex(song.melody, selectedIndex) : null;
-  const moveTo = (step: number) => {
-    const next = song?.melody[selectedIndex + step];
-    if (next) handleSelectNote(next.id);
+  const isNewNote =
+    candidate !== null && (slot !== null || candidate.midi !== melodyMidi || !isSamePlace(candidate, melodyPosition));
+  const tieIndex = song && !slot ? getTieIndex(song.melody, selectedIndex) : null;
+  const isTied = tieIndex !== null && Boolean(song?.melody[tieIndex].isTied);
+
+  const getHint = () => {
+    if (!isEditing) return 'Tap a note to change it, or + to add one';
+    if (candidate && key && isNewNote) return `${getNoteName(candidate.midi, key)}: double-tap or press ${slot ? 'Add' : 'Update'}`;
+    if (slot) return 'Tap the neck to hear a note';
+    return isTied ? 'Tied notes change together' : 'Tap the neck to try another note';
   };
 
-  const editor = song && key && (
+  const editor = song && (
     <MelodyEditor
-      selectedName={selectedNote ? (melodyMidi === null ? 'Rest' : getNoteName(melodyMidi, key)) : null}
-      isRest={selectedNote !== null && melodyMidi === null}
-      isTied={tieIndex !== null && Boolean(song.melody[tieIndex].isTied)}
-      length={selectedNote?.length ?? null}
-      place={getPlace()}
-      hint={isEditing ? 'Tap the neck to try a note' : 'Select a note to edit it'}
-      candidateName={isEditing && candidate ? getNoteName(candidate.midi, key) : null}
-      isSamePitch={candidate?.midi === melodyMidi}
-      hasPrevious={selectedIndex > 0}
-      hasNext={selectedIndex < song.melody.length - 1}
+      selection={!isEditing ? null : slot ? 'slot' : !selectedNote ? null : melodyMidi === null ? 'rest' : 'note'}
+      title={getTitle()}
+      hint={getHint()}
+      length={isEditing ? slot?.length ?? selectedNote?.length ?? null : null}
+      isTied={isEditing && isTied}
+      isPlaying={isPlaying}
+      canPlay={melodyLength > 0 || song.chords.length > 0}
+      canUndo={undoStack.length > 0}
+      canCommit={isEditing && isNewNote}
+      hasPrevious={slot?.index !== 0}
+      hasNext={slot?.index !== melodyLength}
+      onDone={isMobile ? () => setEditorOpen(false) : undefined}
       onMove={moveTo}
-      onAdd={() => {
-        if (!candidate) return;
-        const { midi, stringIndex, fret } = candidate;
-        edit((melody, selected) => addNote(melody, selected, midi, { stringIndex, fret }, DEFAULT_NOTE_LENGTH));
-      }}
-      onChange={() => {
-        if (!candidate) return;
-        const { midi, stringIndex, fret } = candidate;
-        edit((melody, selected) => setPitch(melody, selected, midi, { stringIndex, fret }));
-      }}
-      onLength={(length) => edit((melody, selected) => setLength(melody, selected, length))}
+      onPlayStop={handlePlayStop}
+      onUndo={handleUndo}
+      onCommit={() => candidate && commit(candidate)}
+      onDelete={() => edit(deleteNote)}
+      onLength={(length) => (slot ? setSlotLength(length) : edit((melody, selected) => setLength(melody, selected, length)))}
       onStep={handleStep}
-      onRest={() => edit(makeRest)}
+      onRest={() => (slot ? fillSlot({ midi: null }) : edit(makeRest))}
       onRepeat={() => edit((melody, selected) => repeatNote(melody, selected))}
       onTie={() => edit(toggleTie)}
-      onDelete={() => edit(deleteNote)}
+      onInsert={() => handleOpenSlot(selectedIndex + 1)}
     />
   );
-  const undoButton = (
-    <button className={explorer.tool} onClick={handleUndo} disabled={undoStack.length === 0}>Undo</button>
-  );
+
+  const openEditor = () => {
+    if (isPlaying) stop();
+    if (!slot && !selectedNote) openSlot(melodyLength);
+    setEditorOpen(true);
+  };
+
+  // While editing there is always an open place on the timeline: the selected one, or the end
+  const canEdit = !isPlaying && (!isMobile || isEditorOpen);
+  const endSlot = { index: melodyLength, length: song?.melody[melodyLength - 1]?.length ?? DEFAULT_NOTE_LENGTH, isSelected: false };
+  const shownSlot = !canEdit ? null : slot ? { ...slot, isSelected: isEditing } : endSlot;
 
   return (
     <div className={styles.harmonyLayout}>
@@ -317,7 +383,9 @@ export function ExplorerView({ audio }: ExplorerViewProps) {
             selectedChordId={selectedChordId}
             isPlaying={isPlaying}
             openCount={openCount}
+            slot={shownSlot}
             onSelectNote={handleSelectNote}
+            onSelectSlot={() => shownSlot && handleOpenSlot(shownSlot.index)}
             onSelectChord={handleSelectChord}
           />
         ) : (
@@ -329,7 +397,7 @@ export function ExplorerView({ audio }: ExplorerViewProps) {
         {!song && (
           <div className={styles.fretboardOverlay}>
             <p className={styles.fretboardOverlayText}>Start with a melody</p>
-            <div className={explorer.startButtons}>
+            <div className={styles.overlayButtons}>
               <button className={styles.fretboardOverlayBtn} onClick={() => openLibrary('key')}>
                 Make my own
               </button>
@@ -396,15 +464,11 @@ export function ExplorerView({ audio }: ExplorerViewProps) {
       {song && (
         <div className={styles.controls}>
           {isMobile ? (
-            <button className={explorer.editButton} onClick={() => setEditorOpen(true)}>Edit melody</button>
+            <button className={explorer.editButton} onClick={openEditor}>
+              {melodyLength ? 'Edit melody' : 'Add notes'}
+            </button>
           ) : (
-            <div>
-              <div className={explorer.toolbar}>
-                <h3 className={explorer.heading}>Melody</h3>
-                {undoButton}
-              </div>
-              {editor}
-            </div>
+            editor
           )}
           <TempoControl
             tempo={song.tempo}
@@ -426,14 +490,6 @@ export function ExplorerView({ audio }: ExplorerViewProps) {
 
       {isMobile && isEditorOpen && song && (
         <EditorSheet belowRef={neckRef}>
-          <div className={explorer.toolbar}>
-            <button className={explorer.tool} onClick={handlePlayStop} disabled={song.melody.length === 0}>
-              {isPlaying ? 'Stop' : 'Play'}
-            </button>
-            {undoButton}
-            <span className={explorer.heading} />
-            <button className={`${explorer.tool} ${explorer.primary}`} onClick={() => setEditorOpen(false)}>Done</button>
-          </div>
           {editor}
         </EditorSheet>
       )}
