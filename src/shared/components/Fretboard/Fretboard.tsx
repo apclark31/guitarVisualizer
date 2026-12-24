@@ -9,6 +9,7 @@ import {
 } from '../../config/constants';
 import { COLORS } from '../../config/theme';
 import { useIsMobile } from '../../hooks/useIsMobile';
+import { useNeckView } from '../../hooks/useNeckView';
 import { useSharedStore } from '../../store/useSharedStore';
 import { Note } from '@tonaljs/tonal';
 import type { StringIndex, GuitarStringState, DisplayMode, HighlightedNote } from '../../types';
@@ -80,11 +81,9 @@ export function Fretboard({
   const containerRef = useRef<HTMLDivElement>(null);
   const isLeftHanded = useSharedStore((state) => state.handedness === 'left');
 
-  const neckView = useSharedStore((state) => state.neckView);
-  const setNeckView = useSharedStore((state) => state.setNeckView);
-
   // Mobile gets larger string spacing (better tap targets)
   const isMobile = useIsMobile();
+  const neckView = useNeckView();
 
   // Tour-highlighted frets (for guided placement)
   const [tourHighlights, setTourHighlights] = useState<TourHighlightFret[] | null>(null);
@@ -110,14 +109,14 @@ export function Fretboard({
 
   const width = DIM.PADDING * 2 + DIM.NUT_WIDTH + FRET_COUNT * DIM.FRET_SPACING;
 
-  // Whole neck by default. On desktop it still scrolls rather than shrink below a
-  // readable size, unless someone has asked for the whole neck.
+  // Phones scroll by default. Desktop shows the whole neck, but scrolls rather than
+  // shrink below a readable size, unless someone has asked for the whole neck.
   const scrollViewWidth =
     DIM.PADDING * 2 + DIM.NUT_WIDTH + DIM.SCROLL_VIEW_FRETS * DIM.FRET_SPACING;
   const neckSize = {
     width: neckView === 'scroll' ? `${(width / scrollViewWidth) * 100}%` : '100%',
     minWidth:
-      neckView === 'fit' || (isMobile && !neckView) ? 0 : Math.round(width * DIM.MIN_SCALE),
+      neckView === 'fit' ? 0 : Math.round(width * DIM.MIN_SCALE),
   };
 
   // Convert a right-handed x to the current orientation. Pass elementWidth for
@@ -729,22 +728,7 @@ export function Fretboard({
           {renderClickAreas()}
         </svg>
       </div>
-      {/* Scroll hint gradient (mobile only) */}
-      {isMobile && !neckView && (
-        <div className={styles.sizeNotice} role="status">
-          <p className={styles.sizeNoticeText}>
-            This is the whole neck, so notes are small and harder to tap.
-          </p>
-          <div className={styles.sizeNoticeActions}>
-            <button className={styles.sizeNoticePrimary} onClick={() => setNeckView('scroll')}>
-              Make it larger
-            </button>
-            <button className={styles.sizeNoticeSecondary} onClick={() => setNeckView('fit')}>
-              Keep it
-            </button>
-          </div>
-        </div>
-      )}
+      {/* Scroll hint gradient, shown in the scroll view */}
       <div className={`${styles.scrollHint} ${isLeftHanded ? styles.scrollHintLeft : ''}`} />
     </div>
   );

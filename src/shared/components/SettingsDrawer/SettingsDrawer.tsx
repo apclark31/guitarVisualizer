@@ -7,6 +7,7 @@
 
 import { useEffect } from 'react';
 import { useIsMobile } from '../../hooks/useIsMobile';
+import { useNeckView } from '../../hooks/useNeckView';
 import { useTheme } from '../../hooks/useTheme';
 import { useSharedStore } from '../../store/useSharedStore';
 import styles from './SettingsDrawer.module.css';
@@ -49,7 +50,7 @@ export function SettingsDrawer({ isOpen, onClose }: SettingsDrawerProps) {
   const { theme, setTheme } = useTheme();
   const handedness = useSharedStore((state) => state.handedness);
   const setHandedness = useSharedStore((state) => state.setHandedness);
-  const neckView = useSharedStore((state) => state.neckView);
+  const neckView = useNeckView();
   const setNeckView = useSharedStore((state) => state.setNeckView);
   const isMobile = useIsMobile();
 

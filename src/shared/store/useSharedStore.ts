@@ -58,7 +58,7 @@ export interface SharedState {
   handedness: Handedness;
   setHandedness: (handedness: Handedness) => void;
 
-  // Neck size (persisted). null until chosen, which shows the whole neck
+  // Neck size (persisted). null until chosen; see useNeckView for the default
   neckView: NeckView | null;
   setNeckView: (view: NeckView) => void;
 
