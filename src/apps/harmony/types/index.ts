@@ -2,6 +2,7 @@
 
 import type { ChordVoicing } from '../../chords/types';
 import type { GuitarStringState, DisplayMode } from '../../../shared/types';
+import type { ChordBlock } from './song';
 import type { ScaleType } from '../../scales/store/useScaleStore';
 
 /** How the key's scale is shown behind the current chord */
@@ -15,20 +16,12 @@ export interface ScaleOverlaySettings {
   showRings: boolean;
 }
 
-/** A single chord in the progression */
-export interface ProgressionChord {
-  /** Unique ID */
-  id: string;
-  /** Chord root note (e.g., "C", "D") */
-  root: string;
-  /** Chord quality (e.g., "Major", "Minor 7") */
-  quality: string;
+/** A single chord in the progression: a song's chord block, plus its place in the key */
+export interface ProgressionChord extends ChordBlock {
   /** Roman numeral label (e.g., "I", "ii", "V7") */
   numeral: string;
-  /** Scale degree (1-7) */
+  /** Scale degree (1-7), or 0 for a chord outside the key */
   degree: number;
-  /** Selected voicing index for this chord */
-  voicingIndex: number;
 }
 
 /** Preset progression definition */

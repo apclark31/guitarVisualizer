@@ -23,6 +23,8 @@ import { getPresetById } from './config/presets';
 import { PositionNav } from '../../shared/components/PositionNav/PositionNav';
 import { decodeKeyFromUrl, encodeKeyForUrl } from '../chords/config/constants';
 import { getScaleOverlay, resolveOverlayScale } from './lib/scale-overlay';
+import { getPlayableProgression } from './lib/progression-song';
+import { getChordAt } from './lib/song-timeline';
 import { getViewFromUrl, HARMONY_PATHS, loadLastView, storeLastView } from './lib/harmony-view';
 import { warmLinkPreview } from '../../shared/lib/link-preview';
 import styles from './HarmonyContent.module.css';
@@ -63,7 +65,7 @@ export function HarmonyContent() {
 
   // Audio engine, shared with the Explorer view
   const audio = useHarmonyAudioEngine();
-  const { isLoaded, startAudio, playProgression, stopProgression, playChord, playNote, playNotes } = audio;
+  const { isLoaded, startAudio, playSong, stopProgression, playChord, playNote, playNotes } = audio;
 
   // Which view is open. Null at the front door, before anyone has chosen
   const { pathname, search } = useLocation();
@@ -141,10 +143,15 @@ export function HarmonyContent() {
     if (progression.length === 0) return;
 
     setPlaying(true);
-    playProgression(
-      progression,
-      tempo,
-      (chordId) => setPlayingChordId(chordId),
+    let lastChordId: string | null = null;
+    playSong(
+      getPlayableProgression(progression, tempo),
+      (position) => {
+        const chordId = getChordAt(progression, position)?.id ?? null;
+        if (chordId === lastChordId) return;
+        lastChordId = chordId;
+        setPlayingChordId(chordId);
+      },
       () => setPlaying(false),
     );
   };

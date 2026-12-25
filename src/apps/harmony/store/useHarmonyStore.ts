@@ -6,12 +6,8 @@ import { useSharedStore } from '../../../shared/store';
 import { getDiatonicChords } from '../../chords/config/constants';
 import { getVoicingsForChord } from '../../chords/lib/chord-data';
 import { getPresetById } from '../config/presets';
-
-/** Session-scoped unique ID from session start, degree, and position in progression */
-const SESSION_ID = Date.now();
-function generateChordId(degree: number, position: number): string {
-  return `${SESSION_ID}-${degree}-${position}`;
-}
+import { createId } from '../lib/melody-edit';
+import { placeInOrder, PROGRESSION_CHORD_LENGTH } from '../lib/progression-song';
 
 /** Default empty guitar state */
 const EMPTY_GUITAR_STATE: GuitarStringState = {
@@ -30,7 +26,7 @@ function familyToQuality(family: string): string {
 }
 
 /** Build a ProgressionChord from a scale degree in the current key */
-function buildChordFromDegree(degree: number, position: number): ProgressionChord | null {
+function buildChordFromDegree(degree: number): ProgressionChord | null {
   const { keyContext } = useSharedStore.getState();
   if (!keyContext) return null;
 
@@ -39,13 +35,22 @@ function buildChordFromDegree(degree: number, position: number): ProgressionChor
   if (!chord) return null;
 
   return {
-    id: generateChordId(degree, position),
+    id: createId('chord'),
+    start: 0,
+    length: PROGRESSION_CHORD_LENGTH,
     root: chord.root,
     quality: familyToQuality(chord.family),
     numeral: chord.numeral,
     degree,
     voicingIndex: 0,
   };
+}
+
+/** Build a progression from scale degrees, one bar per chord */
+function buildProgression(degrees: readonly number[]): ProgressionChord[] {
+  return placeInOrder(
+    degrees.map(buildChordFromDegree).filter((c): c is ProgressionChord => c !== null)
+  );
 }
 
 /** Fetch voicings and update guitarStringState for a chord */
@@ -87,11 +92,10 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
 
   // Actions
   addChord: (degree: number) => {
-    const position = get().progression.length;
-    const chord = buildChordFromDegree(degree, position);
+    const chord = buildChordFromDegree(degree);
     if (!chord) return;
 
-    const progression = [...get().progression, chord];
+    const progression = placeInOrder([...get().progression, chord]);
     set({ progression, activePresetId: null });
 
     // Auto-select the new chord if none selected
@@ -115,9 +119,10 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
       }
     }
 
-    const position = get().progression.length;
     const chord: ProgressionChord = {
-      id: generateChordId(degree, position),
+      id: createId('chord'),
+      start: 0,
+      length: PROGRESSION_CHORD_LENGTH,
       root,
       quality,
       numeral,
@@ -125,7 +130,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
       voicingIndex: 0,
     };
 
-    const progression = [...get().progression, chord];
+    const progression = placeInOrder([...get().progression, chord]);
     set({ progression, activePresetId: null });
 
     if (!get().selectedChordId) {
@@ -135,7 +140,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
 
   removeChord: (id: string) => {
     const { progression, selectedChordId } = get();
-    const newProgression = progression.filter(c => c.id !== id);
+    const newProgression = placeInOrder(progression.filter(c => c.id !== id));
     const updates: Partial<HarmonyState> = {
       progression: newProgression,
       activePresetId: null,
@@ -226,9 +231,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
     const { keyContext } = useSharedStore.getState();
     if (!keyContext) return;
 
-    const chords = preset.degrees
-      .map((d, i) => buildChordFromDegree(d, i))
-      .filter((c): c is ProgressionChord => c !== null);
+    const chords = buildProgression(preset.degrees);
 
     set({
       progression: chords,
@@ -274,9 +277,7 @@ export const useHarmonyStore = create<HarmonyState>((set, get) => ({
     const { keyContext } = useSharedStore.getState();
     if (!keyContext || degrees.length === 0) return;
 
-    const chords = degrees
-      .map((d, i) => buildChordFromDegree(d, i))
-      .filter((c): c is ProgressionChord => c !== null);
+    const chords = buildProgression(degrees);
 
     set({
       progression: chords,

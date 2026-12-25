@@ -1,3 +1,5 @@
+import { PLAYBACK_TIMING } from '../../../shared/config/constants';
+
 /** Tempo limits, in quarter notes per minute */
 export const MIN_TEMPO = 40;
 export const MAX_TEMPO = 240;
@@ -19,10 +21,11 @@ export const SONG_PLAYBACK = {
   /** How far ahead notes are queued. Longer than a throttled timer tick */
   LOOK_AHEAD: 0.4,
   QUEUE_INTERVAL_MS: 100,
-  /** Tighter than the preview strum, so chords land with the melody */
-  STRUM_DELAY: 0.018,
   MELODY_VELOCITY: 1,
-  CHORD_VELOCITY: 0.45,
+  /** Tighter than the preview strum, so chords land with the melody */
+  CHORDS_UNDER_MELODY: { STRUM_DELAY: 0.018, VELOCITY: 0.45, MAX_DURATION: Infinity },
+  /** Same strum as tapping a chord */
+  CHORDS_ALONE: { STRUM_DELAY: PLAYBACK_TIMING.STRUM_DELAY, VELOCITY: 1, MAX_DURATION: PLAYBACK_TIMING.NOTE_DURATION },
 } as const;
 
 /** Width of one sixteenth note on the timeline, in px */

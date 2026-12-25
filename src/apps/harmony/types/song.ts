@@ -46,3 +46,6 @@ export interface Song {
   /** Ordered by start. Gaps are allowed, overlaps are not */
   chords: ChordBlock[];
 }
+
+/** The parts of a song that make sound */
+export type PlayableSong = Pick<Song, 'timeSignature' | 'tempo' | 'melody' | 'chords'>;

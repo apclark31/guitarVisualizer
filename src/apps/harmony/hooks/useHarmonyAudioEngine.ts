@@ -1,12 +1,11 @@
 /**
- * useHarmonyAudioEngine - Sequential chord progression playback
+ * useHarmonyAudioEngine - Playback for all of Harmony
  *
- * Wraps useSamplerEngine with progression-specific playback:
- * - playProgression: plays chords sequentially with tempo control
+ * Wraps useSamplerEngine:
  * - playChord: plays a single chord (for preview)
- * - playSong: plays an Explorer song, melody over chords
+ * - playSong: plays a song, or a progression as a song without a melody
  * - playNote / playNotes: previews for the Library panels
- * - stopProgression: stops playback and clears timers
+ * - stopProgression: stops playback
  */
 
 import { useCallback, useEffect, useRef } from 'react';
@@ -17,7 +16,7 @@ import { PLAYBACK_TIMING } from '../../../shared/config/constants';
 import { Note } from '@tonaljs/tonal';
 import type { StringIndex } from '../../../shared/types';
 import type { ProgressionChord } from '../types';
-import type { Song } from '../types/song';
+import type { PlayableSong } from '../types/song';
 import { SONG_PLAYBACK } from '../config/constants';
 import { getSecondsPerSixteenth, getSongEvents, getSongLength } from '../lib/song-timeline';
 import { getChordFrets } from '../store/useExplorerStore';
@@ -49,7 +48,6 @@ function getNotesForChord(chord: ProgressionChord): string[] {
 
 export function useHarmonyAudioEngine() {
   const { samplerRef, isLoaded, playNote, stopAll, startAudio } = useSamplerEngine();
-  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const stopSongRef = useRef<(() => void) | null>(null);
 
   /** Strum an array of notes, low to high */
@@ -75,69 +73,19 @@ export function useHarmonyAudioEngine() {
     [playNotes]
   );
 
-  /** Stop all playback and clear timers */
+  /** Stop all playback */
   const stopProgression = useCallback(() => {
-    timersRef.current.forEach(clearTimeout);
-    timersRef.current = [];
     stopSongRef.current?.();
     stopSongRef.current = null;
     stopAll();
   }, [stopAll]);
-
-  /** Play full progression sequentially */
-  const playProgression = useCallback(async (
-    chords: ProgressionChord[],
-    tempo: number,
-    onChordStart: (chordId: string) => void,
-    onComplete: () => void,
-  ) => {
-    await startAudio();
-    if (!samplerRef.current || !isLoaded || chords.length === 0) {
-      onComplete();
-      return;
-    }
-
-    // Clear any existing timers
-    stopProgression();
-
-    // 4 beats per chord at the given BPM
-    const msPerChord = (60 / tempo) * 4 * 1000;
-
-    chords.forEach((chord, i) => {
-      const timer = setTimeout(() => {
-        onChordStart(chord.id);
-
-        const notes = getNotesForChord(chord);
-        if (notes.length === 0 || !samplerRef.current) return;
-
-        const now = samplerRef.current.now();
-        samplerRef.current.releaseAll();
-
-        // Strum each chord
-        notes.forEach((note, noteIdx) => {
-          samplerRef.current?.triggerAttackRelease(
-            note,
-            PLAYBACK_TIMING.NOTE_DURATION,
-            now + noteIdx * PLAYBACK_TIMING.STRUM_DELAY
-          );
-        });
-      }, i * msPerChord);
-
-      timersRef.current.push(timer);
-    });
-
-    // Complete callback after last chord finishes
-    const totalMs = chords.length * msPerChord;
-    const completeTimer = setTimeout(onComplete, totalMs);
-    timersRef.current.push(completeTimer);
-  }, [isLoaded, startAudio, samplerRef, stopProgression]);
 
   /**
    * Play a song. Notes are queued on the audio clock a little ahead of time, which
    * keeps the rhythm steady when the screen is busy.
    */
   const playSong = useCallback(async (
-    song: Song,
+    song: PlayableSong,
     /** Called every frame with the position in sixteenth notes */
     onPosition: (position: number) => void,
     onComplete: () => void,
@@ -154,6 +102,8 @@ export function useHarmonyAudioEngine() {
     const events = getSongEvents(song);
     const secondsPerStep = getSecondsPerSixteenth(song.tempo);
     const songLength = getSongLength(song);
+    // Chords on their own ring at full volume. Under a melody they stay back
+    const chordStyle = song.melody.length ? SONG_PLAYBACK.CHORDS_UNDER_MELODY : SONG_PLAYBACK.CHORDS_ALONE;
     const startTime = sampler.now() + SONG_PLAYBACK.LEAD_IN;
     let nextEvent = 0;
     let frame = 0;
@@ -182,7 +132,7 @@ export function useHarmonyAudioEngine() {
           .filter((note) => note && !(melodyNote?.type === 'note' && Note.midi(note) === melodyNote.midi))
           .forEach((note, i) => {
             sampler.triggerAttackRelease(
-              note, duration, time + i * SONG_PLAYBACK.STRUM_DELAY, SONG_PLAYBACK.CHORD_VELOCITY
+              note, Math.min(duration, chordStyle.MAX_DURATION), time + i * chordStyle.STRUM_DELAY, chordStyle.VELOCITY
             );
           });
       }
@@ -219,7 +169,6 @@ export function useHarmonyAudioEngine() {
     playNote,
     playNotes,
     playChord,
-    playProgression,
     stopProgression,
   };
 }
