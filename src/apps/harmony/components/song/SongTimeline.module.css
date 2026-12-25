@@ -4,9 +4,12 @@
   --ruler: 13px;
   --lane: 31px;
   --lane-gap: 3px;
+  --single: 84px;
+  --gap-used: 0px;
 
   position: relative;
   width: 100%;
+  margin-bottom: var(--gap-used);
 }
 
 .scroller {
@@ -139,7 +142,84 @@
 }
 
 .selected > span {
-  border: 2px solid var(--primary);
+  border: 2px solid color-mix(in srgb, var(--primary) 45%, transparent);
+}
+
+.selected.active > span {
+  border-color: var(--primary);
+}
+
+.muted > span {
+  opacity: 0.45;
+}
+
+/* Empty space in a lane, behind its blocks */
+.lane {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: var(--lane);
+  cursor: pointer;
+}
+
+/* One lane on its own: the same cards as before there were lanes. They reach into the gap
+   above the neck, which stays where it is */
+.timeline.single {
+  margin-bottom: calc(var(--lane) * 2 + var(--lane-gap) - var(--single) + var(--gap-used));
+}
+
+.single .grid {
+  height: calc(var(--ruler) + var(--single));
+}
+
+.single .block,
+.single .lane {
+  top: var(--ruler);
+  height: var(--single);
+}
+
+.single .block > span {
+  flex-direction: column;
+  gap: 1px;
+  border: 2px solid var(--outline-ghost);
+  border-radius: var(--radius-lg);
+  background: var(--surface-container);
+}
+
+.single .rest > span,
+.single .slot > span {
+  border-style: dashed;
+  background: none;
+}
+
+.single .selected > span,
+.single .slotSelected > span {
+  border-color: var(--primary);
+  background: var(--primary-bg);
+}
+
+.single b {
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--on-surface);
+}
+
+.single em {
+  font-size: 0.8125rem;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--primary);
+}
+
+.single .chord small {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 0.6875rem;
+  line-height: 1.3;
+  text-overflow: ellipsis;
 }
 
 .playing > span {
@@ -147,7 +227,11 @@
   color: var(--on-primary);
 }
 
-.playing small {
+.single .playing > span {
+  background: var(--primary);
+}
+
+.playing :is(b, em, small) {
   color: inherit;
 }
 
@@ -202,8 +286,23 @@
     --ruler: 11px;
     --lane: 27px;
     --lane-gap: 2px;
+    --single: 62px;
 
     /* Uses the gap above the neck, which stays where it is */
-    margin-bottom: -7px;
+    --gap-used: -7px;
+  }
+}
+
+@media (max-width: 767px) {
+  .single b {
+    font-size: 0.9375rem;
+  }
+
+  .single em {
+    font-size: 0.6875rem;
+  }
+
+  .single .chord small {
+    font-size: 0.625rem;
   }
 }

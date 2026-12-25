@@ -2,8 +2,7 @@
  * useHarmonyAudioEngine - Playback for all of Harmony
  *
  * Wraps useSamplerEngine:
- * - playChord: plays a single chord (for preview)
- * - playSong: plays a song, or a progression as a song without a melody
+ * - playSong: plays a song, both lanes or either one
  * - playNote / playNotes: previews for the Library panels
  * - stopProgression: stops playback
  */
@@ -11,39 +10,19 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useSamplerEngine } from '../../../shared/hooks/useSamplerEngine';
 import { useSharedStore } from '../../../shared/store';
-import { getVoicingsForChord } from '../../chords/lib/chord-data';
 import { PLAYBACK_TIMING } from '../../../shared/config/constants';
 import { Note } from '@tonaljs/tonal';
 import type { StringIndex } from '../../../shared/types';
-import type { ProgressionChord } from '../types';
-import type { PlayableSong } from '../types/song';
+import type { Lane, Song } from '../types/song';
 import { SONG_PLAYBACK } from '../config/constants';
 import { getSecondsPerSixteenth, getSongEvents, getSongLength } from '../lib/song-timeline';
-import { getChordFrets } from '../store/useExplorerStore';
+import { getChordFrets } from '../store/useSongStore';
 
 /** Get note name at a string/fret position */
 function getNoteAtPosition(stringIndex: number, fret: number, tuning: readonly string[]): string {
   const openMidi = Note.midi(tuning[stringIndex]);
   if (openMidi === null) return '';
   return Note.fromMidi(openMidi + fret);
-}
-
-/** Get playable notes from a chord's voicing */
-function getNotesForChord(chord: ProgressionChord): string[] {
-  const { tuning } = useSharedStore.getState();
-  const voicings = getVoicingsForChord(chord.root, chord.quality, 12, 'all', tuning);
-  const voicing = voicings[chord.voicingIndex] ?? voicings[0];
-  if (!voicing) return [];
-
-  const notes: string[] = [];
-  for (let i = 0; i < 6; i++) {
-    const fret = voicing.frets[i];
-    if (fret !== null) {
-      const note = getNoteAtPosition(i, fret, tuning);
-      if (note) notes.push(note);
-    }
-  }
-  return notes;
 }
 
 export function useHarmonyAudioEngine() {
@@ -67,12 +46,6 @@ export function useHarmonyAudioEngine() {
     });
   }, [isLoaded, startAudio, samplerRef]);
 
-  /** Play a single chord as a strum */
-  const playChord = useCallback(
-    (chord: ProgressionChord) => playNotes(getNotesForChord(chord)),
-    [playNotes]
-  );
-
   /** Stop all playback */
   const stopProgression = useCallback(() => {
     stopSongRef.current?.();
@@ -85,10 +58,12 @@ export function useHarmonyAudioEngine() {
    * keeps the rhythm steady when the screen is busy.
    */
   const playSong = useCallback(async (
-    song: PlayableSong,
+    song: Song,
     /** Called every frame with the position in sixteenth notes */
     onPosition: (position: number) => void,
     onComplete: () => void,
+    /** Asked for every sound, so muting works while playing */
+    isMuted: (lane: Lane) => boolean,
   ) => {
     await startAudio();
     const sampler = samplerRef.current;
@@ -115,6 +90,7 @@ export function useHarmonyAudioEngine() {
         const time = startTime + event.start * secondsPerStep;
         if (time > horizon) return;
         nextEvent += 1;
+        if (isMuted(event.type === 'note' ? 'melody' : 'chords')) continue;
         const duration = event.length * secondsPerStep;
 
         if (event.type === 'note') {
@@ -129,7 +105,7 @@ export function useHarmonyAudioEngine() {
             return fret === null ? '' : getNoteAtPosition(i, fret, tuning);
           })
           // The melody already plays this pitch
-          .filter((note) => note && !(melodyNote?.type === 'note' && Note.midi(note) === melodyNote.midi))
+          .filter((note) => note && !(melodyNote?.type === 'note' && !isMuted('melody') && Note.midi(note) === melodyNote.midi))
           .forEach((note, i) => {
             sampler.triggerAttackRelease(
               note, Math.min(duration, chordStyle.MAX_DURATION), time + i * chordStyle.STRUM_DELAY, chordStyle.VELOCITY
@@ -168,7 +144,6 @@ export function useHarmonyAudioEngine() {
     startAudio,
     playNote,
     playNotes,
-    playChord,
     stopProgression,
   };
 }

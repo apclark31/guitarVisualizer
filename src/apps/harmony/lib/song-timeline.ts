@@ -1,5 +1,5 @@
 /**
- * Song timeline - timing logic for the Harmony Explorer
+ * Song timeline - timing logic for Harmony's songs
  *
  * Pure functions. Time is counted in sixteenth notes throughout.
  */
@@ -29,6 +29,12 @@ export function getBarLength(timeSignature: TimeSignature): number {
 /** Spacing of the grid lines inside a bar */
 export function getBeatLength(timeSignature: TimeSignature): number {
   return SIXTEENTHS_PER_WHOLE / Number(timeSignature.split('/')[1]);
+}
+
+/** One beat as it is counted: a quarter note, or a dotted quarter in 6/8 and the like */
+export function getDefaultChordLength(timeSignature: TimeSignature): number {
+  const beat = getBeatLength(timeSignature);
+  return timeSignature.endsWith('/8') ? beat * 3 : beat;
 }
 
 export function getSecondsPerSixteenth(tempo: number): number {

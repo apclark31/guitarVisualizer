@@ -1,5 +1,5 @@
 /**
- * HarmonyChordPanel - Chord picker for Harmony mode progression building
+ * HarmonyChordPanel - Chord picker for the open song
  *
  * Wraps HarmonyChordPicker content as a LibrarySheet tab panel.
  */
@@ -8,11 +8,12 @@ import { HarmonyChordPicker } from '../controls/HarmonyChordPicker';
 import { useSharedStore } from '../../../../shared/store';
 
 interface HarmonyChordPanelProps {
+  actionLabel: string;
   onInsert: (root: string, quality: string) => void;
   playNotes: (notes: string[]) => Promise<void>;
 }
 
-export function HarmonyChordPanel({ onInsert, playNotes }: HarmonyChordPanelProps) {
+export function HarmonyChordPanel({ actionLabel, onInsert, playNotes }: HarmonyChordPanelProps) {
   const { closeLibrary } = useSharedStore();
 
   const handleInsert = (root: string, quality: string) => {
@@ -20,5 +21,5 @@ export function HarmonyChordPanel({ onInsert, playNotes }: HarmonyChordPanelProp
     closeLibrary();
   };
 
-  return <HarmonyChordPicker onInsert={handleInsert} playNotes={playNotes} />;
+  return <HarmonyChordPicker actionLabel={actionLabel} onInsert={handleInsert} playNotes={playNotes} />;
 }

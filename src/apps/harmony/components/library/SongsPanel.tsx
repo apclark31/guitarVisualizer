@@ -1,5 +1,5 @@
 /**
- * MelodiesPanel - Your melodies and the examples, as a LibrarySheet tab panel
+ * SongsPanel - Your songs, the examples and common chord progressions, as a LibrarySheet tab panel
  */
 
 import { useState } from 'react';
@@ -7,10 +7,12 @@ import { useSharedStore } from '../../../../shared/store';
 import type { KeyContext } from '../../../../shared/types';
 import { EXAMPLE_SONGS } from '../../config/example-songs';
 import type { ExampleGroup } from '../../config/example-songs';
-import { useExplorerStore } from '../../store/useExplorerStore';
+import { PRESETS } from '../../config/presets';
+import { getKeyChords } from '../../lib/song-link';
+import { useSongStore } from '../../store/useSongStore';
 import type { TimeSignature } from '../../types/song';
 import panel from './HarmonyScalePanel.module.css';
-import styles from './MelodiesPanel.module.css';
+import styles from './SongsPanel.module.css';
 
 const GROUPS: ReadonlyArray<{ group: ExampleGroup; title: string }> = [
   { group: 'groove', title: 'Grooves' },
@@ -36,12 +38,17 @@ function SongRow({ song: { name, key, timeSignature }, isOpen, onOpen }: SongRow
   );
 }
 
-export function MelodiesPanel() {
+const DEFAULT_KEY: KeyContext = { root: 'C', type: 'major' };
+
+export function SongsPanel() {
   const closeLibrary = useSharedStore((state) => state.closeLibrary);
-  const setActiveLibraryTab = useSharedStore((state) => state.setActiveLibraryTab);
-  const openSongId = useExplorerStore((state) => state.song?.id);
-  const savedSongs = useExplorerStore((state) => state.savedSongs);
-  const { openExample, openSaved, closeSong, renameSong, deleteSong } = useExplorerStore.getState();
+  const openSongId = useSongStore((state) => state.song?.id);
+  const savedSongs = useSongStore((state) => state.savedSongs);
+  const keyContext = useSharedStore((state) => state.keyContext);
+  const { openExample, openPreset, openSaved, closeSong, renameSong, deleteSong } = useSongStore.getState();
+
+  const key = keyContext ?? DEFAULT_KEY;
+  const numerals = getKeyChords(key).map((chord) => chord.numeral);
 
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
@@ -57,17 +64,16 @@ export function MelodiesPanel() {
         <button
           className={styles.newButton}
           onClick={() => {
-            // Choosing a key starts it
             closeSong();
-            setActiveLibraryTab('key');
+            closeLibrary();
           }}
         >
-          New melody
+          New song
         </button>
 
         <h4 className={panel.optionTitle}>Yours</h4>
         {savedSongs.length === 0 && (
-          <p className={styles.hint}>Melodies you make are saved here, on this device.</p>
+          <p className={styles.hint}>Songs you make are saved here, on this device.</p>
         )}
         {savedSongs.map((song) => (
           <div key={song.id} className={styles.row}>
@@ -83,7 +89,7 @@ export function MelodiesPanel() {
                   className={styles.input}
                   defaultValue={song.name}
                   maxLength={MAX_NAME_LENGTH}
-                  aria-label="Melody name"
+                  aria-label="Song name"
                   autoFocus
                   onBlur={(e) => {
                     renameSong(song.id, e.target.value);
@@ -123,6 +129,22 @@ export function MelodiesPanel() {
             ))}
           </div>
         ))}
+        <div className={styles.group}>
+          <h4 className={panel.optionTitle}>Chord progressions</h4>
+          {PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              className={`${panel.scale} ${preset.id === openSongId ? panel.scaleActive : ''}`}
+              aria-pressed={preset.id === openSongId}
+              onClick={() => open(() => openPreset(preset.id, key))}
+            >
+              <span className={`${styles.name} ${preset.id === openSongId ? panel.scaleNameActive : ''}`}>
+                {preset.name.replace(/ \(.*\)$/, '')}
+              </span>
+              <span className={panel.scaleNotes}>{preset.degrees.map((d) => numerals[d - 1]).join(' ')}</span>
+            </button>
+          ))}
+        </div>
         <p className={styles.hint}>Change one of these and it becomes your own copy.</p>
       </div>
     </div>

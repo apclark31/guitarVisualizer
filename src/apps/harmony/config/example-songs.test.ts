@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FRET_COUNT, STANDARD_TUNING } from '../../../shared/config/constants';
 import { getBarLength, getNotePosition, getSongLength } from '../lib/song-timeline';
-import { getChordFrets, getChordVoicings } from '../store/useExplorerStore';
+import { getChordFrets, getChordVoicings } from '../store/useSongStore';
 import { buildSong, EXAMPLE_SONGS } from './example-songs';
 
 const barTotal = (bar: string) =>

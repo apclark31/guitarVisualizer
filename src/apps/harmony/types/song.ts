@@ -1,4 +1,4 @@
-// Harmony Explorer: a melody with chords on one timeline
+// Harmony songs: a melody and chords on one timeline. Either can be empty
 
 import type { KeyContext, StringIndex } from '../../../shared/types';
 
@@ -47,5 +47,5 @@ export interface Song {
   chords: ChordBlock[];
 }
 
-/** The parts of a song that make sound */
-export type PlayableSong = Pick<Song, 'timeSignature' | 'tempo' | 'melody' | 'chords'>;
+/** The two halves of a song, each with its own row on the timeline */
+export type Lane = 'melody' | 'chords';

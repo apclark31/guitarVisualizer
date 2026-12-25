@@ -8,6 +8,9 @@ export const DEFAULT_TEMPO = 100;
 /** How many edits can be undone */
 export const UNDO_LIMIT = 100;
 
+/** Tempo changes closer together than this, in ms, are one step to undo */
+export const TEMPO_STEP_MS = 1000;
+
 /** Length of the first note in a new melody, in sixteenth notes: a quarter note */
 export const DEFAULT_NOTE_LENGTH = 4;
 

@@ -32,11 +32,12 @@ const ROOT_OPTIONS = [
 type PickerScope = 'inKey' | 'all';
 
 interface HarmonyChordPickerProps {
+  actionLabel: string;
   onInsert: (root: string, quality: string) => void;
   playNotes: (notes: string[]) => Promise<void>;
 }
 
-export function HarmonyChordPicker({ onInsert, playNotes }: HarmonyChordPickerProps) {
+export function HarmonyChordPicker({ actionLabel, onInsert, playNotes }: HarmonyChordPickerProps) {
   const { tuning, keyContext } = useSharedStore();
 
   const [scope, setScope] = useState<PickerScope>(keyContext ? 'inKey' : 'all');
@@ -248,7 +249,7 @@ export function HarmonyChordPicker({ onInsert, playNotes }: HarmonyChordPickerPr
           Preview
         </button>
         <button className={styles.insertButton} onClick={handleInsert}>
-          Add to Progression
+          {actionLabel}
         </button>
       </div>
     </div>

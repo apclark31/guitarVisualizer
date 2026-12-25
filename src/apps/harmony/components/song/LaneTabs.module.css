@@ -1,0 +1,101 @@
+/* Every button is at least 44px each way, down to 320px wide screens */
+
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tab {
+  display: grid;
+  grid-template-columns: minmax(44px, 1fr) 44px 44px;
+  box-sizing: border-box;
+  height: 46px;
+  overflow: hidden;
+  border: 1px solid var(--outline-ghost);
+  border-radius: var(--radius-md);
+  background: var(--surface-container);
+}
+
+.add {
+  display: block;
+  border: 1px dashed var(--on-surface-muted);
+  color: var(--on-surface-muted);
+  font-family: var(--font-ui);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.name,
+.icon {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--on-surface);
+  font-family: var(--font-ui);
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  border-left: 1px solid var(--outline-ghost);
+}
+
+.icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.icon[aria-pressed='false'] {
+  color: var(--on-surface-subtle);
+}
+
+.icon:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.name:focus-visible,
+.icon:focus-visible {
+  outline-offset: -3px;
+}
+
+/* Joined to the editor below */
+.open {
+  gap: 0;
+}
+
+.open .tab {
+  border-color: var(--outline);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+
+.open .add {
+  border-bottom-style: solid;
+}
+
+.open .icon {
+  border-left: none;
+}
+
+.open .active {
+  border-bottom-color: var(--surface);
+  background: var(--surface);
+  box-shadow: inset 0 2px 0 var(--primary);
+}
+
+.active .name {
+  color: var(--primary);
+}
+
+@media (max-width: 336px) {
+  .name,
+  .add {
+    font-size: 0.8125rem;
+  }
+}

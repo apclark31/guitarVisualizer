@@ -1,4 +1,4 @@
-/* HarmonyContent - Chord progression builder layout */
+/* HarmonyContent - layout shared with the other modes: header zone, neck, play row, position nav, controls */
 
 .harmonyLayout {
   display: flex;
@@ -242,6 +242,13 @@
   color: var(--primary);
 }
 
+/* The browser won't save */
+.warning {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--on-surface-muted);
+}
+
 /* ── Mobile ───────────────────────────────────────────────── */
 
 @media (max-width: 767px) {
@@ -252,6 +259,11 @@
 
   .headerZone {
     height: 88px;
+  }
+
+  .clearBtn,
+  .presetsBtn {
+    min-height: 44px;
   }
 }
 

@@ -1,323 +1,300 @@
 /**
- * HarmonyContent - Chord progression builder
+ * HarmonyContent - One song, with a chord lane and a melody lane
  *
- * Main component for Harmony mode. Renders inside AppShell via React Router Outlet.
- * Reads key context from shared store, manages progression state in useHarmonyStore.
+ * Renders inside AppShell. Either lane can start a song, and the other stays hidden until it
+ * is added. The song lives in useSongStore; what each lane does is in useChordLane and
+ * useMelodyLane.
  */
 
-import { useEffect, useState, useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { useSharedStore } from '../../shared/store';
-import { useHarmonyStore } from './store/useHarmonyStore';
-import { ProgressionBuilder } from './components/controls/ProgressionBuilder';
-import { ProgressionTimeline } from './components/visuals/ProgressionTimeline';
-import { ChordCard } from './components/visuals/ChordCard';
-import { HarmonyTitle } from './components/controls/HarmonyTitle';
-import { ExplorerView } from './components/explorer/ExplorerView';
-import { TempoControl } from './components/controls/TempoControl';
-import { useHarmonyAudioEngine } from './hooks/useHarmonyAudioEngine';
+import { Note } from '@tonaljs/tonal';
 import { Fretboard } from '../../shared/components/Fretboard';
 import { LibrarySheet, LibrarySheetProvider } from '../../shared/components/LibrarySheet';
-import { useHarmonyLibraryTabs } from './components/library/useHarmonyLibraryTabs';
-import { getPresetById } from './config/presets';
 import { PositionNav } from '../../shared/components/PositionNav/PositionNav';
-import { decodeKeyFromUrl, encodeKeyForUrl } from '../chords/config/constants';
-import { getScaleOverlay, resolveOverlayScale } from './lib/scale-overlay';
-import { getPlayableProgression } from './lib/progression-song';
-import { getChordAt } from './lib/song-timeline';
-import { getViewFromUrl, HARMONY_PATHS, loadLastView, storeLastView } from './lib/harmony-view';
+import { FRET_COUNT } from '../../shared/config/constants';
+import { COLORS, getIntervalColor } from '../../shared/config/theme';
+import { useIsMobile } from '../../shared/hooks/useIsMobile';
 import { warmLinkPreview } from '../../shared/lib/link-preview';
+import { useSharedStore } from '../../shared/store';
+import type { GuitarStringState, HighlightedNote, KeyContext, StringIndex } from '../../shared/types';
+import { HarmonyTitle } from './components/controls/HarmonyTitle';
+import { TempoControl } from './components/controls/TempoControl';
+import { TimeSignatureControl } from './components/controls/TimeSignatureControl';
+import { useHarmonyLibraryTabs } from './components/library/useHarmonyLibraryTabs';
+import { EditorDrawer } from './components/song/EditorDrawer';
+import { LaneEditor } from './components/song/LaneEditor';
+import { LaneTabs } from './components/song/LaneTabs';
+import { SongTimeline } from './components/song/SongTimeline';
+import type { SongTimelineHandle } from './components/song/SongTimeline';
+import { useChordLane } from './hooks/useChordLane';
+import { useHarmonyAudioEngine } from './hooks/useHarmonyAudioEngine';
+import { useMelodyLane } from './hooks/useMelodyLane';
+import { useSongPlayer } from './hooks/useSongPlayer';
+import { getChordName } from './lib/chord-labels';
+import { getChordsEnd } from './lib/chord-edit';
+import { getKeyChromas } from './lib/melody-edit';
+import { getNoteName } from './lib/note-names';
+import { getScaleOverlay, resolveOverlayScale } from './lib/scale-overlay';
+import { decodeSong, encodeSong } from './lib/song-link';
+import { getDefaultChordLength } from './lib/song-timeline';
+import { useHarmonyStore } from './store/useHarmonyStore';
+import { useSongStore } from './store/useSongStore';
+import type { Lane } from './types/song';
 import styles from './HarmonyContent.module.css';
+
+const HARMONY_PATH = '/harmony/';
+const EMPTY_NECK: GuitarStringState = { 0: null, 1: null, 2: null, 3: null, 4: null, 5: null };
+const KEY_NOTE_COLOR = '#857e7a';
+const COPIED_MS = 2000;
 
 export function HarmonyContent() {
   const [searchParams] = useSearchParams();
-
-  // Shared state
-  const { tuning, keyContext, setKeyContext, openLibrary } = useSharedStore();
-
-  // Share copied feedback
-  const [copied, setCopied] = useState(false);
-
-  // Harmony state
-  const {
-    progression,
-    selectedChordId,
-    activePresetId,
-    availableVoicings,
-    tempo,
-    isPlaying,
-    playingChordId,
-    guitarStringState,
-    displayMode,
-    scaleOverlay,
-    addChord,
-    addCustomChord,
-    removeChord,
-    clearProgression,
-    selectChord,
-    setVoicingIndex,
-    setTempo,
-    loadPreset,
-    setPlaying,
-    setPlayingChordId,
-    restoreFromUrl,
-  } = useHarmonyStore();
-
-  // Audio engine, shared with the Explorer view
-  const audio = useHarmonyAudioEngine();
-  const { isLoaded, startAudio, playSong, stopProgression, playChord, playNote, playNotes } = audio;
-
-  // Which view is open. Null at the front door, before anyone has chosen
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
-  const view = getViewFromUrl(pathname, search);
-  const lastView = view ? null : loadLastView();
+  const isMobile = useIsMobile();
+  const timelineRef = useRef<SongTimelineHandle>(null);
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const [copied, setCopied] = useState(false);
+  /** The lane to start with, while a key is being chosen */
+  const [firstLane, setFirstLane] = useState<Lane>('chords');
+
+  const { tuning, keyContext, setKeyContext, setTuning, openLibrary } = useSharedStore();
+  const scaleOverlay = useHarmonyStore((state) => state.scaleOverlay);
+  const {
+    song, isTemplate, lanes, focus, selectedNoteId, slot, selectedChordId, chordSlot, isPlaying, isEditorOpen, candidate,
+    openCount, undoStack, redoStack, canSave,
+    openShared, startSong, openLane, toggleLaneShown, toggleLaneMuted, clearLane, setEditorOpen,
+    setTempo, setTimeSignature, setKey, undo, redo,
+  } = useSongStore();
+
+  const audio = useHarmonyAudioEngine();
+  const { isLoaded, playNote, playNotes } = audio;
+  const { stop, togglePlay } = useSongPlayer(audio, timelineRef);
+  const chordLane = useChordLane({ playNotes, stop, onMore: () => openLibrary('library') });
+  const melodyLane = useMelodyLane({ chordFrets: chordLane.frets, playNote, stop });
 
   useEffect(() => {
-    if (!view) return;
-    storeLastView(view);
-    return () => {
-      stopProgression();
-      setPlaying(false);
-    };
-  }, [view, stopProgression, setPlaying]);
+    document.title = 'Harmony | Fret Atlas';
+  }, []);
 
-  // Set document title
+  // Open the song in a shared link
   useEffect(() => {
-    document.title = view === 'explorer' ? 'Harmony Explorer | Fret Atlas' : 'Harmony | Fret Atlas';
-  }, [view]);
-
-  // Restore from URL on mount
-  useEffect(() => {
-    const keyParam = searchParams.get('k');
-    const progressionParam = searchParams.get('p');
-    const bpmParam = searchParams.get('bpm');
-
-    if (keyParam) {
-      const decoded = decodeKeyFromUrl(keyParam);
-      if (decoded) {
-        setKeyContext(decoded);
-      }
-    }
-
-    if (progressionParam) {
-      const degrees = progressionParam.split(',').map(Number).filter(d => d >= 1 && d <= 7);
-      if (degrees.length > 0) {
-        // Small delay to let key context settle
-        setTimeout(() => {
-          restoreFromUrl({
-            degrees,
-            tempo: bpmParam ? parseInt(bpmParam, 10) : undefined,
-          });
-        }, 0);
-      }
-    }
+    const shared = decodeSong(searchParams);
+    if (shared) openShared(shared);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Get selected chord for voicing nav
-  const selectedChord = progression.find(c => c.id === selectedChordId);
-  const rootNote = selectedChord?.root ?? null;
+  // Once a shared song is changed it is yours, so reloading should open your copy
+  useEffect(() => {
+    if (song && !isTemplate && search) navigate(HARMONY_PATH, { replace: true });
+  }, [song, isTemplate, search, navigate]);
 
-  // Scale shown behind the current chord
-  const overlayNotes = useMemo(
-    () => getScaleOverlay(scaleOverlay, keyContext, tuning, guitarStringState, rootNote),
-    [scaleOverlay, keyContext, tuning, guitarStringState, rootNote]
-  );
-  const overlayLabel =
-    scaleOverlay.isOn && keyContext
-      ? `${keyContext.root} ${resolveOverlayScale(keyContext.type, scaleOverlay.scaleType).label}`
-      : 'Off';
+  // Harmony has one key: opening a song brings its key along
+  const songRoot = song?.key.root;
+  const songType = song?.key.type;
+  useEffect(() => {
+    if (songRoot && songType) setKeyContext({ root: songRoot, type: songType });
+  }, [songRoot, songType, openCount, setKeyContext]);
 
-  // Handle play/stop
-  const handlePlayStop = async () => {
-    if (!isLoaded) {
-      await startAudio();
-    }
+  /** The lane whose tools are open. On phones they are in a drawer */
+  const openEditorLane = song && (!isMobile || isEditorOpen) ? focus : null;
+  /** The neck shows the key's notes to pick from, instead of the chord */
+  const isPickingNotes = openEditorLane === 'melody' && !isPlaying;
 
-    if (isPlaying) {
-      stopProgression();
-      setPlaying(false);
+  const { chord, frets, voicingCount } = chordLane;
+  const chordRoot = chord?.root ?? null;
+  const songKey = song?.key ?? null;
+
+  const backgroundNotes = useMemo<HighlightedNote[]>(() => {
+    if (!songKey) return [];
+    if (!isPickingNotes) return getScaleOverlay(scaleOverlay, songKey, tuning, frets, chordRoot);
+    const chromas = getKeyChromas(songKey);
+    const rootChroma = chordRoot === null ? null : Note.chroma(chordRoot) ?? null;
+    const chordChromas = tuning.flatMap((open, i) => {
+      const fret = frets[i as StringIndex];
+      return fret === null ? [] : ((Note.midi(open) ?? 0) + fret) % 12;
+    });
+    // Notes of the current chord get its colors, so they stand out as safe choices
+    const getColor = (midi: number) =>
+      rootChroma !== null && chordChromas.includes(midi % 12) ? getIntervalColor(midi - rootChroma) : KEY_NOTE_COLOR;
+    return tuning.flatMap((open, i) =>
+      Array.from({ length: FRET_COUNT + 1 }, (_, fret) => ({ fret, midi: (Note.midi(open) ?? 0) + fret }))
+        .filter(({ midi }) => chromas.includes(midi % 12))
+        .map(({ fret, midi }) => ({
+          stringIndex: i as StringIndex, fret, note: getNoteName(midi, songKey), color: getColor(midi), emphasis: 'ring' as const,
+        }))
+    );
+  }, [songKey, isPickingNotes, scaleOverlay, tuning, frets, chordRoot]);
+
+  // The melody note: its own dot, unless the chord already shows it
+  const shownFrets = isPickingNotes ? EMPTY_NECK : frets;
+  const { midi: melodyMidi, position: melodyPosition } = melodyLane;
+  const marked = isPickingNotes && candidate
+    ? candidate
+    : melodyPosition && melodyMidi !== null ? { ...melodyPosition, midi: melodyMidi } : null;
+  const isInChord = marked !== null && shownFrets[marked.stringIndex] === marked.fret;
+  const highlightedNotes: HighlightedNote[] = marked && !isInChord && songKey
+    ? [...backgroundNotes, { ...marked, note: getNoteName(marked.midi, songKey), color: COLORS.ui.primary, keepsView: marked === candidate }]
+    : backgroundNotes;
+
+  const handleStart = (lane: Lane) => {
+    if (keyContext) {
+      startSong(keyContext, lane);
       return;
     }
-
-    if (progression.length === 0) return;
-
-    setPlaying(true);
-    let lastChordId: string | null = null;
-    playSong(
-      getPlayableProgression(progression, tempo),
-      (position) => {
-        const chordId = getChordAt(progression, position)?.id ?? null;
-        if (chordId === lastChordId) return;
-        lastChordId = chordId;
-        setPlayingChordId(chordId);
-      },
-      () => setPlaying(false),
-    );
+    setFirstLane(lane);
+    openLibrary('key');
   };
 
-  // Handle share
+  const handleSelectKey = (key: KeyContext) => {
+    stop();
+    if (song) setKey(key);
+    else startSong(key, firstLane);
+  };
+
+  const handleSelectLane = (lane: Lane) => {
+    stop();
+    const isClosing = isMobile && isEditorOpen && focus === lane && lanes[lane].isAdded;
+    openLane(lane);
+    setEditorOpen(!isClosing);
+  };
+
   const handleShare = useCallback(() => {
-    if (!keyContext || progression.length === 0) return;
-
-    const params = new URLSearchParams();
-    params.set('k', encodeKeyForUrl(keyContext.root, keyContext.type));
-    params.set('p', progression.map(c => c.degree).join(','));
-    if (tempo !== 100) {
-      params.set('bpm', String(tempo));
-    }
-
-    const url = `${window.location.origin}/harmony/?${params.toString()}`;
+    if (!song) return;
+    const url = `${window.location.origin}${HARMONY_PATH}?${encodeSong(song).toString()}`;
     warmLinkPreview(url);
     navigator.clipboard.writeText(url);
     setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  }, [keyContext, progression, tempo]);
+    setTimeout(() => setCopied(false), COPIED_MS);
+  }, [song]);
 
-  // Handle voicing navigation
-  const handlePrevVoicing = () => {
-    if (!selectedChord || availableVoicings.length <= 1) return;
-    const newIndex = selectedChord.voicingIndex > 0
-      ? selectedChord.voicingIndex - 1
-      : availableVoicings.length - 1;
-    setVoicingIndex(selectedChord.id, newIndex);
+  const withStop = <T extends unknown[]>(action: (...args: T) => void) => (...args: T) => {
+    stop();
+    action(...args);
   };
 
-  const handleNextVoicing = () => {
-    if (!selectedChord || availableVoicings.length <= 1) return;
-    const newIndex = selectedChord.voicingIndex < availableVoicings.length - 1
-      ? selectedChord.voicingIndex + 1
-      : 0;
-    setVoicingIndex(selectedChord.id, newIndex);
-  };
-
-  // Handle custom chord insertion (from picker)
-  const handleInsertCustom = (root: string, quality: string) => {
-    addCustomChord(root, quality);
-  };
-
-  // Tuning selection handler (simple - no notes to adapt)
-  const handleTuningSelect = useCallback((newTuning: string[], name: string) => {
-    useSharedStore.getState().setTuning(newTuning, name);
-  }, []);
-
-  // Library tabs
   const harmonyTabs = useHarmonyLibraryTabs({
-    onInsertChord: handleInsertCustom,
+    chordActionLabel: chord ? `Change ${getChordName(chord.root, chord.quality)}` : 'Add chord',
+    onChooseChord: (root, quality) => {
+      if (!song) startSong(keyContext ?? { root: 'C', type: 'major' }, 'chords');
+      openLane('chords');
+      chordLane.choose(root, quality);
+    },
     playNotes,
-    onSelectTuning: handleTuningSelect,
-    activePresetId,
-    onSelectPreset: loadPreset,
+    onSelectKey: handleSelectKey,
+    canClearKey: song === null,
+    onSelectTuning: setTuning,
   });
 
-  // Handle chord card tap — select + audio preview
-  const handleChordTap = async (chordId: string) => {
-    if (!isLoaded) {
-      await startAudio();
-    }
-    selectChord(chordId);
-    const chord = progression.find(c => c.id === chordId);
-    if (chord) {
-      playChord(chord);
-    }
-  };
+  // Links from when Harmony had two views
+  if (pathname !== HARMONY_PATH && pathname !== HARMONY_PATH.slice(0, -1)) return <Navigate to={HARMONY_PATH} replace />;
 
-  const preset = activePresetId ? getPresetById(activePresetId) : null;
-  const presetLabel = preset?.name ?? (keyContext ? 'Custom Progression' : null);
+  const isEmpty = !song || (song.melody.length === 0 && song.chords.length === 0);
+  const editorProps = focus === 'melody' ? melodyLane.getEditor() : chordLane.getEditor();
+  const editor = editorProps && (
+    <LaneEditor
+      {...editorProps}
+      canUndo={undoStack.length > 0}
+      canRedo={redoStack.length > 0}
+      onUndo={withStop(undo)}
+      onRedo={withStop(redo)}
+      onClose={isMobile ? () => setEditorOpen(false) : undefined}
+    />
+  );
+  const laneTabs = (
+    <LaneTabs
+      lanes={lanes}
+      openLane={openEditorLane}
+      onSelect={handleSelectLane}
+      onToggleShown={toggleLaneShown}
+      onToggleMuted={toggleLaneMuted}
+    />
+  );
 
-  if (lastView) return <Navigate to={HARMONY_PATHS[lastView]} replace />;
-  if (view === 'explorer') return <ExplorerView audio={audio} />;
+  // There is always a place to add to: the selected one, or the end
+  const noteSlot = song && !isPlaying
+    ? { ...(slot ?? { index: song.melody.length, length: song.melody.at(-1)?.length ?? 4 }), isSelected: slot !== null }
+    : null;
+  const nextChord = song && !isPlaying
+    ? {
+        ...(chordSlot ?? { start: getChordsEnd(song.chords), length: getDefaultChordLength(song.timeSignature) }),
+        isSelected: chordSlot !== null,
+      }
+    : null;
+
+  const { spots, spotIndex } = melodyLane;
+  const isOnMelody = focus === 'melody' && lanes.melody.isAdded;
+  const choices = isOnMelody ? spots.length : voicingCount;
+  const choice = isOnMelody ? spotIndex : chord ? chord.voicingIndex : -1;
+  const handleChoice = (by: 1 | -1) => (isOnMelody ? melodyLane.movePosition(by) : chordLane.stepVoicing(by));
+
+  const overlayLabel = scaleOverlay.isOn && songKey
+    ? `${songKey.root} ${resolveOverlayScale(songKey.type, scaleOverlay.scaleType).label}`
+    : 'Off';
 
   return (
     <div className={styles.harmonyLayout}>
       <div className={styles.headerZone}>
-        <HarmonyTitle
-          keyContext={keyContext}
-          name={presetLabel}
-          emptyLabel={view ? undefined : 'Harmony'}
-          onOpen={() => openLibrary(keyContext ? 'presets' : 'key')}
-        />
-        <ProgressionTimeline>
-          {progression.length > 0 ? (
-            progression.map((chord) => (
-              <ChordCard
-                key={chord.id}
-                chord={chord}
-                isSelected={chord.id === selectedChordId}
-                isPlaying={chord.id === playingChordId}
-                onSelect={() => handleChordTap(chord.id)}
-                onRemove={() => removeChord(chord.id)}
-              />
-            ))
-          ) : (
-            <div className={styles.emptyHint}>
-              {!view
-                ? 'Build a progression, or find chords for a melody'
-                : keyContext ? 'Add chords below' : 'Choose a key to get started'}
-            </div>
-          )}
-        </ProgressionTimeline>
+        <HarmonyTitle keyContext={songKey} name={song?.name ?? 'Songs'} emptyLabel="Harmony" onOpen={() => openLibrary('songs')} />
+        {song ? (
+          <SongTimeline
+            ref={timelineRef}
+            song={song}
+            selectedNoteId={selectedNoteId}
+            selectedChordId={selectedChordId}
+            isPlaying={isPlaying}
+            openCount={openCount}
+            lanes={lanes}
+            focus={focus}
+            slot={noteSlot}
+            chordSlot={nextChord}
+            onSelectNote={melodyLane.selectNote}
+            onSelectSlot={() => {
+              if (noteSlot) melodyLane.selectSlot(noteSlot.index);
+              setEditorOpen(true);
+            }}
+            onSelectChord={chordLane.selectChord}
+            onSelectChordSlot={(start) => {
+              chordLane.selectSlot(start);
+              setEditorOpen(true);
+            }}
+          />
+        ) : (
+          <div className={styles.emptyHint}>Build a progression, or find chords for a melody</div>
+        )}
       </div>
 
       <div className={styles.fretboardSection}>
-        {!view && (
+        {!song && (
           <div className={styles.fretboardOverlay}>
             <p className={styles.fretboardOverlayText}>How do you want to start?</p>
             <div className={styles.overlayButtons}>
-              <button className={styles.fretboardOverlayBtn} onClick={() => navigate(HARMONY_PATHS.progressions)}>
-                With chords
-              </button>
-              <button className={styles.fretboardOverlayBtn} onClick={() => navigate(HARMONY_PATHS.explorer)}>
-                With a melody
-              </button>
+              <button className={styles.fretboardOverlayBtn} onClick={() => handleStart('chords')}>With chords</button>
+              <button className={styles.fretboardOverlayBtn} onClick={() => handleStart('melody')}>With a melody</button>
             </div>
           </div>
         )}
-        {view && !keyContext && progression.length === 0 && (
-          <div className={styles.fretboardOverlay}>
-            <p className={styles.fretboardOverlayText}>Choose a key to get started</p>
-            <button
-              className={styles.fretboardOverlayBtn}
-              onClick={() => openLibrary('key')}
-            >
-              Select Key
-            </button>
-          </div>
-        )}
         <Fretboard
-          guitarStringState={guitarStringState}
+          guitarStringState={shownFrets}
           tuning={tuning}
-          displayMode={displayMode}
-          rootNote={rootNote}
-          highlightedNotes={overlayNotes}
-          interactive={false}
+          displayMode="notes"
+          rootNote={chordRoot}
+          highlightedNotes={highlightedNotes}
+          activeNotePosition={marked}
+          interactive={isPickingNotes}
+          onFretClick={melodyLane.tapFret}
         />
       </div>
 
       <div className={styles.buttonsRow}>
-        <button
-          className={`${styles.playButton} ${isPlaying ? styles.playing : ''}`}
-          onClick={handlePlayStop}
-          disabled={progression.length === 0}
-        >
-          {isPlaying ? (
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-              <rect x="6" y="4" width="4" height="16" />
-              <rect x="14" y="4" width="4" height="16" />
-            </svg>
-          ) : (
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M8 5v14l11-7z" />
-            </svg>
-          )}
+        <button className={`${styles.playButton} ${isPlaying ? styles.playing : ''}`} onClick={togglePlay} disabled={isEmpty}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            {isPlaying ? <path d="M6 4h4v16H6zM14 4h4v16h-4z" /> : <path d="M8 5v14l11-7z" />}
+          </svg>
           {isPlaying ? 'Stop' : 'Play'}
         </button>
-        <button
-          className={styles.shareButton}
-          onClick={handleShare}
-          disabled={!keyContext || progression.length === 0}
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <button className={styles.shareButton} onClick={handleShare} disabled={isEmpty}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
             <polyline points="16 6 12 2 8 6" />
             <line x1="12" y1="2" x2="12" y2="15" />
@@ -327,46 +304,38 @@ export function HarmonyContent() {
       </div>
 
       <PositionNav
-        label={selectedChord ? `${selectedChord.voicingIndex + 1} of ${availableVoicings.length}` : 'Position'}
-        onPrev={handlePrevVoicing}
-        onNext={handleNextVoicing}
-        prevDisabled={!selectedChord || availableVoicings.length <= 1}
-        nextDisabled={!selectedChord || availableVoicings.length <= 1}
-        inactive={!selectedChord}
+        label={choices > 0 ? `${choice + 1} of ${choices}` : 'Position'}
+        onPrev={() => handleChoice(-1)}
+        onNext={() => handleChoice(1)}
+        prevDisabled={choices < 2}
+        nextDisabled={choices < 2}
+        inactive={choices === 0}
       />
 
-      <div className={styles.controls}>
-        <ProgressionBuilder
-          onAddChord={addChord}
-          onCustomChord={() => openLibrary('library')}
-        />
-        <TempoControl tempo={tempo} onTempoChange={setTempo} />
-        <div className={styles.controlRow}>
-          {keyContext && (
-            <button
-              className={styles.presetsBtn}
-              onClick={() => openLibrary('presets')}
-            >
-              Presets
-            </button>
-          )}
-          {keyContext && (
-            <button
-              className={`${styles.presetsBtn} ${scaleOverlay.isOn ? styles.scaleBtnOn : ''}`}
-              onClick={() => openLibrary('scale')}
-            >
+      {song && (
+        <div className={styles.controls}>
+          <div>
+            <div ref={tabsRef}>{laneTabs}</div>
+            {!isMobile && editor}
+          </div>
+          <TempoControl tempo={song.tempo} onTempoChange={withStop(setTempo)} />
+          <TimeSignatureControl value={song.timeSignature} onChange={withStop(setTimeSignature)} />
+          <div className={styles.controlRow}>
+            <button className={styles.presetsBtn} onClick={() => openLibrary('songs')}>Songs</button>
+            <button className={`${styles.presetsBtn} ${scaleOverlay.isOn ? styles.scaleBtnOn : ''}`} onClick={() => openLibrary('scale')}>
               Scale: {overlayLabel}
             </button>
-          )}
-          <button
-            className={styles.clearBtn}
-            onClick={clearProgression}
-            disabled={progression.length === 0}
-          >
-            Clear
-          </button>
+            <button className={styles.clearBtn} onClick={() => { stop(); clearLane(focus); }} disabled={song[focus].length === 0}>
+              Clear {focus}
+            </button>
+          </div>
+          {!canSave && <p className={styles.warning}>This browser isn't letting the app save. Your song will be lost when you close the page.</p>}
         </div>
-      </div>
+      )}
+
+      {isMobile && isEditorOpen && song && (
+        <EditorDrawer tabsRef={tabsRef} tabs={laneTabs}>{editor}</EditorDrawer>
+      )}
 
       <LibrarySheetProvider playNote={playNote} isAudioLoaded={isLoaded}>
         <LibrarySheet tabs={harmonyTabs} />

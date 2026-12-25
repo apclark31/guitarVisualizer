@@ -1,23 +1,27 @@
 /**
  * SongTimeline - Melody and chords as two lanes on one scrolling timeline
  *
- * Fits the header zone every mode shares, so the neck never moves.
+ * Fits the header zone every mode shares, so the neck never moves. A lane on its own fills
+ * the height with bigger cards.
  */
 
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, Ref } from 'react';
+import type { CSSProperties, MouseEvent, Ref } from 'react';
 import { TIMELINE_STEP_WIDTH } from '../../config/constants';
 import { getChordName, getChordNumeral } from '../../lib/chord-labels';
+import { insertChord } from '../../lib/chord-edit';
 import {
   getBarLength,
   getBeatLength,
+  getDefaultChordLength,
   getSongLength,
   getTimedMelody,
   isChordTied,
   isNoteTied,
 } from '../../lib/song-timeline';
 import { getNoteName } from '../../lib/note-names';
-import type { Song } from '../../types/song';
+import type { LaneState } from '../../store/useSongStore';
+import type { Lane, Song } from '../../types/song';
 import styles from './SongTimeline.module.css';
 
 /** Keep the playhead this far into the view (0 = left edge, 1 = right edge) */
@@ -39,15 +43,23 @@ interface SongTimelineProps {
   isPlaying: boolean;
   /** Changes when another song opens, which scrolls back to the start */
   openCount: number;
+  lanes: Record<Lane, LaneState>;
+  focus: Lane;
   /** Empty space for the next note, or null to hide it */
   slot: { index: number; length: number; isSelected: boolean } | null;
+  /** Empty space for the next chord, or null to hide it */
+  chordSlot: { start: number; length: number; isSelected: boolean } | null;
   onSelectNote: (noteId: string) => void;
   onSelectSlot: () => void;
   onSelectChord: (chordId: string) => void;
+  onSelectChordSlot: (start: number) => void;
   ref?: Ref<SongTimelineHandle>;
 }
 
-/** Stands in for the slot among the notes */
+/** Shorter chords only have room for their name, in sixteenth notes */
+const NUMERAL_MIN_LENGTH = 5;
+
+/** Stands in for the slot among the notes and chords */
 const SLOT_ID = 'slot';
 
 const place = (start: number, length: number): CSSProperties => ({
@@ -61,10 +73,14 @@ export function SongTimeline({
   selectedChordId,
   isPlaying,
   openCount,
+  lanes,
+  focus,
   slot,
+  chordSlot,
   onSelectNote,
   onSelectSlot,
   onSelectChord,
+  onSelectChordSlot,
   ref,
 }: SongTimelineProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -81,7 +97,22 @@ export function SongTimeline({
     return next;
   }, [song.melody, slotIndex, slotLength]);
 
-  const songLength = getSongLength({ ...song, melody });
+  // Without a melody, later chords show where the slot will move them. Under one, nothing moves
+  const chords = useMemo(() => {
+    if (!chordSlot) return song.chords;
+    const { start, length } = chordSlot;
+    const empty = { start, length, root: '', quality: '', voicingIndex: 0 };
+    return song.melody.length
+      ? [...song.chords, { ...empty, id: SLOT_ID }]
+      : insertChord(song.chords, empty, false, SLOT_ID).chords;
+  }, [song.chords, song.melody.length, chordSlot]);
+
+  const showsMelody = lanes.melody.isAdded && lanes.melody.isShown;
+  const showsChords = lanes.chords.isAdded && lanes.chords.isShown;
+  const isSingle = !(showsMelody && showsChords);
+  const songLength = getSongLength({
+    ...song, melody: showsMelody ? melody : song.melody, chords: showsChords ? chords : song.chords,
+  });
   const barLength = getBarLength(song.timeSignature);
   const beatLength = getBeatLength(song.timeSignature);
   const timedMelody = useMemo(() => getTimedMelody(melody), [melody]);
@@ -100,10 +131,14 @@ export function SongTimeline({
 
   useEffect(updateScroll, [songLength, updateScroll]);
 
-  // Keep the selected note in view while editing
-  const selected = timedMelody.find(({ note }) => note.id === (slot?.isSelected ? SLOT_ID : selectedNoteId));
+  // Keep the selected note or chord in view while editing
+  const selectedNote = timedMelody.find(({ note }) => note.id === (slot?.isSelected ? SLOT_ID : selectedNoteId));
+  const selectedChord = chords.find((c) => c.id === (chordSlot?.isSelected ? SLOT_ID : selectedChordId));
+  const selected = focus === 'melody'
+    ? selectedNote && { start: selectedNote.start, length: selectedNote.note.length }
+    : selectedChord;
   const selectedStart = selected?.start;
-  const selectedEnd = selected && selected.start + selected.note.length;
+  const selectedEnd = selected && selected.start + selected.length;
   useEffect(() => {
     const el = scrollRef.current;
     if (!el || isPlaying || selectedStart === undefined || selectedEnd === undefined) return;
@@ -135,12 +170,26 @@ export function SongTimeline({
     },
   }), []);
 
+  /** Tapping an empty place in the chord lane selects that beat */
+  const handleChordLane = (event: MouseEvent<HTMLDivElement>) => {
+    const time = (event.clientX - event.currentTarget.getBoundingClientRect().left) / TIMELINE_STEP_WIDTH;
+    const beat = getDefaultChordLength(song.timeSignature);
+    const before = song.chords.filter((c) => c.start <= time).at(-1);
+    onSelectChordSlot(Math.max(before ? before.start + before.length : 0, Math.floor(time / beat) * beat));
+  };
+
+  const laneClass = (lane: Lane) => [
+    lane === 'melody' ? styles.note : styles.chord,
+    lanes[lane].isMuted ? styles.muted : '',
+    focus === lane ? styles.active : '',
+  ].filter(Boolean).join(' ');
+
   const canScroll = scroll.visible < 0.999;
   const fadeLeft = canScroll && scroll.left > 0.005;
   const fadeRight = canScroll && scroll.left + scroll.visible < 0.995;
 
   return (
-    <div className={styles.timeline}>
+    <div className={`${styles.timeline} ${isSingle ? styles.single : ''}`}>
       <div
         ref={scrollRef}
         className={`${styles.scroller} ${fadeLeft ? styles.fadeLeft : ''} ${fadeRight ? styles.fadeRight : ''}`}
@@ -156,12 +205,12 @@ export function SongTimeline({
               {time % barLength === 0 && time / barLength + 1}
             </div>
           ))}
-          {timedMelody.map(({ note, start }, index) => {
+          {showsMelody && timedMelody.map(({ note, start }, index) => {
             if (note.id === SLOT_ID) {
               return (
                 <button
                   key={note.id}
-                  className={`${styles.block} ${styles.note} ${styles.slot} ${slot?.isSelected ? styles.slotSelected : ''}`}
+                  className={`${styles.block} ${laneClass('melody')} ${styles.slot} ${slot?.isSelected ? styles.slotSelected : ''}`}
                   style={place(start, note.length)}
                   aria-label={`Next note, bar ${Math.floor(start / barLength) + 1}`}
                   aria-pressed={slot?.isSelected}
@@ -178,7 +227,7 @@ export function SongTimeline({
                 key={note.id}
                 className={[
                   styles.block,
-                  styles.note,
+                  laneClass('melody'),
                   name ? '' : styles.rest,
                   isTied ? styles.tied : '',
                   note.id === selectedNoteId ? styles.selected : '',
@@ -189,19 +238,37 @@ export function SongTimeline({
                 aria-pressed={note.id === selectedNoteId}
                 onClick={() => onSelectNote(note.id)}
               >
-                <span>{name}</span>
+                <span>
+                  {isSingle ? <b>{name}</b> : name}
+                </span>
               </button>
             );
           })}
-          {song.chords.map((chord, index) => {
-            const isTied = isChordTied(song.chords, index);
+          {showsChords && <div className={`${styles.lane} ${styles.chord}`} onClick={handleChordLane} />}
+          {showsChords && chords.map((chord, index) => {
+            if (chord.id === SLOT_ID) {
+              return (
+                <button
+                  key={chord.id}
+                  className={`${styles.block} ${laneClass('chords')} ${styles.slot} ${chordSlot?.isSelected ? styles.slotSelected : ''}`}
+                  style={place(chord.start, chord.length)}
+                  aria-label={`Next chord, bar ${Math.floor(chord.start / barLength) + 1}`}
+                  aria-pressed={chordSlot?.isSelected}
+                  onClick={() => onSelectChordSlot(chord.start)}
+                >
+                  <span>+</span>
+                </button>
+              );
+            }
+            const isTied = isChordTied(chords, index);
+            const numeral = getChordNumeral(chord.root, chord.quality, song.key);
             const name = getChordName(chord.root, chord.quality);
             return (
               <button
                 key={chord.id}
                 className={[
                   styles.block,
-                  styles.chord,
+                  laneClass('chords'),
                   isTied ? styles.tied : '',
                   chord.id === selectedChordId ? styles.selected : '',
                   isPlaying && chord.id === selectedChordId ? styles.playing : '',
@@ -211,9 +278,17 @@ export function SongTimeline({
                 aria-pressed={chord.id === selectedChordId}
                 onClick={() => onSelectChord(chord.id)}
               >
-                <span>
-                  {name} <small>{getChordNumeral(chord.root, chord.quality, song.key)}</small>
-                </span>
+                {isSingle ? (
+                  <span>
+                    <b>{numeral || chord.root}</b>
+                    <em>{chord.root}</em>
+                    <small>{chord.quality}</small>
+                  </span>
+                ) : (
+                  <span>
+                    {name} {chord.length >= NUMERAL_MIN_LENGTH && <small>{numeral}</small>}
+                  </span>
+                )}
               </button>
             );
           })}
