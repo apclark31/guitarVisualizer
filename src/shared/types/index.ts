@@ -44,6 +44,17 @@ export interface HighlightedNote {
   keepsView?: boolean;
 }
 
+/** A melody note on the neck. Drawn as a square tag, so it doesn't look like part of the chord */
+export interface MelodyTag {
+  stringIndex: StringIndex;
+  fret: number;
+  note: string;
+  /** Outline in the chord's color, when the chord has this very note too */
+  chordColor?: string;
+  /** Don't scroll the neck to this note, e.g. because it was just tapped */
+  keepsView?: boolean;
+}
+
 /** Key types (major/minor) */
 export type KeyType = 'major' | 'minor';
 

@@ -14,11 +14,11 @@ import { LibrarySheet, LibrarySheetProvider } from '../../shared/components/Libr
 import { PositionNav } from '../../shared/components/PositionNav/PositionNav';
 import { decodeKeyFromUrl } from '../chords/config/constants';
 import { FRET_COUNT } from '../../shared/config/constants';
-import { COLORS, getIntervalColor } from '../../shared/config/theme';
+import { getIntervalColor } from '../../shared/config/theme';
 import { useIsMobile } from '../../shared/hooks/useIsMobile';
 import { warmLinkPreview } from '../../shared/lib/link-preview';
 import { useSharedStore } from '../../shared/store';
-import type { GuitarStringState, HighlightedNote, KeyContext, StringIndex } from '../../shared/types';
+import type { GuitarStringState, HighlightedNote, KeyContext, MelodyTag, StringIndex } from '../../shared/types';
 import { HarmonyTitle } from './components/controls/HarmonyTitle';
 import { TempoControl } from './components/controls/TempoControl';
 import { TimeSignatureControl } from './components/controls/TimeSignatureControl';
@@ -154,16 +154,22 @@ export function HarmonyContent() {
     );
   }, [songKey, isPickingNotes, scaleOverlay, tuning, frets, chordRoot]);
 
-  // The melody note: its own dot, unless the chord already shows it
   const shownFrets = isPickingNotes ? EMPTY_NECK : frets;
   const { midi: melodyMidi, position: melodyPosition } = melodyLane;
-  const marked = isPickingNotes && candidate
-    ? candidate
-    : melodyPosition && melodyMidi !== null ? { ...melodyPosition, midi: melodyMidi } : null;
-  const isInChord = marked !== null && shownFrets[marked.stringIndex] === marked.fret;
-  const highlightedNotes: HighlightedNote[] = marked && !isInChord && songKey
-    ? [...backgroundNotes, { ...marked, note: getNoteName(marked.midi, songKey), color: COLORS.ui.primary, keepsView: marked === candidate }]
-    : backgroundNotes;
+  const melodyTag = useMemo<MelodyTag | null>(() => {
+    const isCandidate = isPickingNotes && candidate !== null;
+    const marked = isCandidate
+      ? candidate
+      : melodyPosition && melodyMidi !== null ? { ...melodyPosition, midi: melodyMidi } : null;
+    if (!marked || !songKey) return null;
+    const { stringIndex, fret, midi } = marked;
+    const rootChroma = chordRoot === null ? null : Note.chroma(chordRoot) ?? null;
+    const isInChord = !isPickingNotes && rootChroma !== null && frets[stringIndex] === fret;
+    return {
+      stringIndex, fret, note: getNoteName(midi, songKey), keepsView: isCandidate,
+      ...(isInChord ? { chordColor: getIntervalColor(midi - rootChroma) } : {}),
+    };
+  }, [isPickingNotes, candidate, melodyPosition, melodyMidi, songKey, chordRoot, frets]);
 
   const handleStart = (lane: Lane) => {
     if (keyContext) {
@@ -310,8 +316,8 @@ export function HarmonyContent() {
             tuning={tuning}
             displayMode="notes"
             rootNote={chordRoot}
-            highlightedNotes={highlightedNotes}
-            activeNotePosition={marked}
+            highlightedNotes={backgroundNotes}
+            melodyTag={melodyTag}
             interactive={isPickingNotes}
             onFretClick={melodyLane.tapFret}
           />

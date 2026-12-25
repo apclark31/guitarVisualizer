@@ -12,7 +12,7 @@ import { useIsMobile } from '../../hooks/useIsMobile';
 import { useNeckView } from '../../hooks/useNeckView';
 import { useSharedStore } from '../../store/useSharedStore';
 import { Note } from '@tonaljs/tonal';
-import type { StringIndex, GuitarStringState, DisplayMode, HighlightedNote } from '../../types';
+import type { StringIndex, GuitarStringState, DisplayMode, HighlightedNote, MelodyTag } from '../../types';
 import styles from './Fretboard.module.css';
 
 /** Type for tour-highlighted frets */
@@ -43,6 +43,12 @@ const QUIET_DOT_SCALE = 0.42;
 const RING_SCALE = 0.76;
 const QUIET_DOT_COLOR = '#857e7a';
 
+/** Melody tag, relative to a normal note. Large enough to cover the chord's dot */
+const TAG_SCALE = 1.12;
+const TAG_CORNER = 0.38;
+const TAG_FILL = '#f5f5f5';
+const TAG_INK = '#121212';
+
 export interface FretboardProps {
   /** Current state of each guitar string */
   guitarStringState: GuitarStringState;
@@ -62,6 +68,8 @@ export interface FretboardProps {
   highlightedNotes?: HighlightedNote[];
   /** Currently playing note position (for scale playback highlighting) */
   activeNotePosition?: { stringIndex: number; fret: number } | null;
+  /** The melody note, on top of everything else */
+  melodyTag?: MelodyTag | null;
   /** Data attribute for tour targeting */
   'data-tour'?: string;
 }
@@ -76,6 +84,7 @@ export function Fretboard({
   onFretPlay,
   highlightedNotes,
   activeNotePosition,
+  melodyTag = null,
   'data-tour': dataTour,
 }: FretboardProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -155,7 +164,8 @@ export function Fretboard({
       .filter((n) => n.fret > 0 && !n.emphasis && !n.keepsView)
       .map((n) => n.fret);
 
-    const allActiveFrets = [...activeFrets, ...highlightedFrets];
+    const melodyFrets = melodyTag && melodyTag.fret > 0 && !melodyTag.keepsView ? [melodyTag.fret] : [];
+    const allActiveFrets = [...activeFrets, ...highlightedFrets, ...melodyFrets];
 
     if (allActiveFrets.length === 0) return;
 
@@ -197,7 +207,7 @@ export function Fretboard({
         behavior: 'smooth',
       });
     }
-  }, [guitarStringState, highlightedNotes, isLeftHanded, neckView]);
+  }, [guitarStringState, highlightedNotes, melodyTag, isLeftHanded, neckView]);
 
   // Suppress click when touch was a scroll drag (click fires after touchend on mobile)
   useEffect(() => {
@@ -675,6 +685,38 @@ export function Fretboard({
     );
   };
 
+  const renderMelodyTag = () => {
+    if (!melodyTag) return null;
+    const x = getFretX(melodyTag.fret);
+    const y = getStringY(melodyTag.stringIndex);
+    const half = DIM.DOT_RADIUS * TAG_SCALE;
+    return (
+      <g style={{ pointerEvents: 'none' }} data-melody-tag>
+        <rect
+          x={x - half}
+          y={y - half}
+          width={half * 2}
+          height={half * 2}
+          rx={DIM.DOT_RADIUS * TAG_CORNER}
+          fill={TAG_FILL}
+          stroke={melodyTag.chordColor ?? TAG_INK}
+          strokeWidth={melodyTag.chordColor ? 3 : 2}
+        />
+        <text
+          x={x}
+          y={y + DIM.NOTE_FONT_SIZE * 0.4}
+          textAnchor="middle"
+          fill={TAG_INK}
+          fontSize={DIM.NOTE_FONT_SIZE * TAG_SCALE}
+          fontWeight="bold"
+          fontFamily="monospace"
+        >
+          {melodyTag.note}
+        </text>
+      </g>
+    );
+  };
+
   return (
     <div
       className={`${styles.fretboardWrapper} ${neckView === 'scroll' ? styles.scroll : ''}`}
@@ -723,6 +765,9 @@ export function Fretboard({
 
           {/* Active note indicator (scale playback highlighting) */}
           {renderActiveNoteIndicator()}
+
+          {/* Melody note */}
+          {renderMelodyTag()}
 
           {/* Clickable areas */}
           {renderClickAreas()}
