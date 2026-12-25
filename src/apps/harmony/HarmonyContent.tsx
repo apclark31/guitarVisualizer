@@ -26,7 +26,6 @@ import { useHarmonyLibraryTabs } from './components/library/useHarmonyLibraryTab
 import { EditorDrawer } from './components/song/EditorDrawer';
 import { LaneEditor } from './components/song/LaneEditor';
 import { LaneTabs } from './components/song/LaneTabs';
-import { SongSheet } from './components/song/SongSheet';
 import { SongTimeline } from './components/song/SongTimeline';
 import type { SongTimelineHandle, SongViewProps } from './components/song/SongRow';
 import { useSheetTop } from './hooks/useSheetTop';
@@ -322,7 +321,7 @@ export function HarmonyContent() {
             onFretClick={melodyLane.tapFret}
           />
         </div>
-        {songView && isNeckHidden && <SongSheet ref={timelineRef} {...songView} />}
+        {songView && isNeckHidden && <SongTimeline ref={timelineRef} {...songView} isTall />}
       </div>
 
       <div className={styles.buttonsRow}>

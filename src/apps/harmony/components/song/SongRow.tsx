@@ -1,7 +1,5 @@
 /**
- * SongRow - Bars, notes and chords for one stretch of the song
- *
- * The scrolling timeline is a single row. With the neck hidden, the song is several.
+ * SongRow - Bars, notes and chords of the song
  */
 
 import type { CSSProperties, MouseEvent } from 'react';
@@ -16,7 +14,7 @@ import type { LaneState } from '../../store/useSongStore';
 import type { Lane, Song } from '../../types/song';
 import styles from './SongTimeline.module.css';
 
-/** What both views of the song take */
+/** What the timeline needs to know */
 export interface SongViewProps {
   song: Song;
   selectedNoteId: string | null;
@@ -48,9 +46,8 @@ interface SongRowProps extends Pick<
   'selectedNoteId' | 'selectedChordId' | 'isPlaying' | 'lanes' | 'focus' | 'onSelectNote' | 'onSelectSlot' | 'onSelectChord' | 'onSelectChordSlot'
 > {
   shown: ShownSong;
-  /** The stretch to draw, in sixteenth notes */
-  from: number;
-  to: number;
+  /** How much to draw, in sixteenth notes */
+  length: number;
   drag: BlockDrag | null;
   startDrag: StartDrag;
 }
@@ -69,27 +66,21 @@ function tapThrough(event: MouseEvent<HTMLElement>) {
 }
 
 export function SongRow({
-  shown, from, to, drag, startDrag, selectedNoteId, selectedChordId, isPlaying, lanes, focus,
+  shown, length, drag, startDrag, selectedNoteId, selectedChordId, isPlaying, lanes, focus,
   onSelectNote, onSelectSlot, onSelectChord, onSelectChordSlot,
 }: SongRowProps) {
   const { song, melody, timedMelody, chords, slot, chordSlot, showsMelody, showsChords, isSingle } = shown;
   const barLength = getBarLength(song.timeSignature);
   const beatLength = getBeatLength(song.timeSignature);
 
-  const isInRow = (start: number, length: number) => start < to && start + length > from;
-  const place = (start: number, length: number): CSSProperties => {
-    const left = Math.max(start, from);
-    const right = Math.min(start + length, to);
-    return { left: `${((left - from) / (to - from)) * 100}%`, width: `${((right - left) / (to - from)) * 100}%` };
-  };
-  /** A block that goes on in the next row, or comes from the one before */
-  const cutClass = (start: number, length: number) =>
-    `${start < from ? styles.cutLeft : ''} ${start + length > to ? styles.cutRight : ''}`.trim();
+  const place = (start: number, blockLength: number): CSSProperties => ({
+    left: `${(start / length) * 100}%`, width: `${(blockLength / length) * 100}%`,
+  });
 
   /** Tapping an empty place in the chord lane selects that beat */
   const handleChordLane = (event: MouseEvent<HTMLDivElement>) => {
     const { left, width } = event.currentTarget.getBoundingClientRect();
-    const time = from + ((event.clientX - left) / width) * (to - from);
+    const time = ((event.clientX - left) / width) * length;
     const beat = getDefaultChordLength(song.timeSignature);
     const before = song.chords.filter((c) => c.start <= time).at(-1);
     onSelectChordSlot(Math.max(before ? before.start + before.length : 0, Math.floor(time / beat) * beat));
@@ -109,24 +100,23 @@ export function SongRow({
   const renderHandle = (lane: Lane, id: string) => isHeld(lane, id) && !isPlaying && (
     <i
       className={styles.handle}
-      onPointerDown={(e) => startDrag(e, lane, id, 'stretch')}
+      onPointerDown={(e) => startDrag(e, lane, id, 'stretch', true)}
       onClick={tapThrough}
     />
   );
 
   return (
     <>
-      {Array.from({ length: (to - from) / beatLength }, (_, i) => from + i * beatLength).map((time) => (
+      {Array.from({ length: length / beatLength }, (_, i) => i * beatLength).map((time) => (
         <div
           key={time}
           className={time % barLength === 0 ? styles.bar : styles.beat}
-          style={{ left: `${((time - from) / (to - from)) * 100}%` }}
+          style={{ left: `${(time / length) * 100}%` }}
         >
           {time % barLength === 0 && time / barLength + 1}
         </div>
       ))}
       {showsMelody && timedMelody.map(({ note, start }, index) => {
-        if (!isInRow(start, note.length)) return null;
         if (note.id === SLOT_ID) {
           return (
             <button
@@ -149,7 +139,6 @@ export function SongRow({
             className={[
               styles.block,
               laneClass('melody'),
-              cutClass(start, note.length),
               name ? '' : styles.rest,
               isTied ? styles.tied : '',
               note.id === selectedNoteId ? styles.selected : '',
@@ -159,19 +148,18 @@ export function SongRow({
             style={place(start, note.length)}
             aria-label={`${name ?? 'Rest'}${isTied ? ', tied' : ''}, bar ${Math.floor(start / barLength) + 1}`}
             aria-pressed={note.id === selectedNoteId}
-            onPointerDown={(e) => startDrag(e, 'melody', note.id, 'move')}
+            onPointerDown={(e) => startDrag(e, 'melody', note.id, 'move', isHeld('melody', note.id))}
             onClick={() => onSelectNote(note.id)}
           >
             <span>
               {isSingle ? <b>{name}</b> : name}
             </span>
-            {start + note.length <= to && renderHandle('melody', note.id)}
+            {renderHandle('melody', note.id)}
           </button>
         );
       })}
       {showsChords && <div className={`${styles.lane} ${styles.chord}`} onClick={handleChordLane} />}
       {showsChords && chords.map((chord, index) => {
-        if (!isInRow(chord.start, chord.length)) return null;
         if (chord.id === SLOT_ID) {
           return (
             <button
@@ -195,7 +183,6 @@ export function SongRow({
             className={[
               styles.block,
               laneClass('chords'),
-              cutClass(chord.start, chord.length),
               isTied ? styles.tied : '',
               chord.id === selectedChordId ? styles.selected : '',
               isHeld('chords', chord.id) ? styles.held : '',
@@ -204,7 +191,7 @@ export function SongRow({
             style={place(chord.start, chord.length)}
             aria-label={`${name}${isTied ? ', tied' : ''}, bar ${Math.floor(chord.start / barLength) + 1}`}
             aria-pressed={chord.id === selectedChordId}
-            onPointerDown={(e) => startDrag(e, 'chords', chord.id, 'move')}
+            onPointerDown={(e) => startDrag(e, 'chords', chord.id, 'move', isHeld('chords', chord.id))}
             onClick={() => onSelectChord(chord.id)}
           >
             {isSingle ? (
@@ -218,7 +205,7 @@ export function SongRow({
                 {name} {chord.length >= NUMERAL_MIN_LENGTH && <small>{numeral}</small>}
               </span>
             )}
-            {chord.start + chord.length <= to && renderHandle('chords', chord.id)}
+            {renderHandle('chords', chord.id)}
           </button>
         );
       })}

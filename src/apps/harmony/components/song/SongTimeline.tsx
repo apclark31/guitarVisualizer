@@ -2,7 +2,7 @@
  * SongTimeline - Melody and chords as two lanes on one scrolling timeline
  *
  * Fits the header zone every mode shares, so the neck never moves. A lane on its own fills
- * the height with bigger cards.
+ * the height with bigger cards. With the neck hidden, the lanes stretch over its place as well.
  */
 
 import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
@@ -22,7 +22,18 @@ const FOLLOW_END = 0.8;
 /** Keep a selected note clear of the faded edges, in px */
 const EDGE_ROOM = 30;
 
-export function SongTimeline({ ref, ...props }: SongViewProps & { ref?: Ref<SongTimelineHandle> }) {
+/** How far an arrow moves, as a share of what is in view */
+const PAGE = 0.8;
+/** Height of a line, for mice that scroll by lines instead of pixels */
+const WHEEL_LINE = 16;
+
+interface SongTimelineProps extends SongViewProps {
+  /** Takes the neck's place too */
+  isTall?: boolean;
+  ref?: Ref<SongTimelineHandle>;
+}
+
+export function SongTimeline({ ref, isTall = false, ...props }: SongTimelineProps) {
   const { song: openSong, isPlaying, openCount, onDrag } = props;
   const scrollRef = useRef<HTMLDivElement>(null);
   const playheadRef = useRef<HTMLDivElement>(null);
@@ -99,15 +110,36 @@ export function SongTimeline({ ref, ...props }: SongViewProps & { ref?: Ref<Song
     },
   }), []);
 
+  // Up and down on the wheel goes along the song. At either end the page scrolls as usual
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
+      const by = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? e.deltaY * WHEEL_LINE : e.deltaY;
+      const end = el.scrollWidth - el.clientWidth;
+      if (by < 0 ? el.scrollLeft <= 0 : el.scrollLeft >= end - 1) return;
+      e.preventDefault();
+      el.scrollLeft += by;
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
+
+  const turnPage = (direction: 1 | -1) => {
+    const el = scrollRef.current;
+    el?.scrollBy({ left: direction * el.clientWidth * PAGE, behavior: 'smooth' });
+  };
+
   const canScroll = scroll.visible < 0.999;
   const fadeLeft = canScroll && scroll.left > 0.005;
   const fadeRight = canScroll && scroll.left + scroll.visible < 0.995;
 
   return (
-    <div className={`${styles.timeline} ${shown.isSingle ? styles.single : ''}`}>
+    <div className={`${styles.timeline} ${shown.isSingle ? styles.single : ''} ${isTall ? styles.tall : ''}`}>
       <div
         ref={scrollRef}
-        className={`${styles.scroller} ${fadeLeft ? styles.fadeLeft : ''} ${fadeRight ? styles.fadeRight : ''}`}
+        className={`${styles.scroller} ${canScroll ? styles.canScroll : ''} ${fadeLeft ? styles.fadeLeft : ''} ${fadeRight ? styles.fadeRight : ''}`}
         onScroll={updateScroll}
         onPointerDown={startPan}
         onClickCapture={swallowClick}
@@ -117,10 +149,22 @@ export function SongTimeline({ ref, ...props }: SongViewProps & { ref?: Ref<Song
           className={`${styles.grid} ${isDragging ? styles.dragging : ''}`}
           style={{ width: songLength * TIMELINE_STEP_WIDTH, ...(frozen ? { marginLeft: frozen.left } : {}) }}
         >
-          <SongRow {...props} shown={shown} from={0} to={songLength} drag={drag} startDrag={startDrag} />
+          <SongRow {...props} shown={shown} length={songLength} drag={drag} startDrag={startDrag} />
           <div ref={playheadRef} className={styles.playhead} hidden />
         </div>
       </div>
+      {([-1, 1] as const).map((direction) => (direction < 0 ? fadeLeft : fadeRight) && (
+        <button
+          key={direction}
+          className={`${styles.page} ${direction < 0 ? styles.pageBack : styles.pageOn}`}
+          aria-label={direction < 0 ? 'Earlier in the song' : 'Later in the song'}
+          onClick={() => turnPage(direction)}
+        >
+          <svg viewBox="0 0 12 20" width="10" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d={direction < 0 ? 'M10 2L2 10l8 8' : 'M2 2l8 8-8 8'} />
+          </svg>
+        </button>
+      ))}
       {canScroll && (
         <div className={styles.progress} aria-hidden="true">
           <div style={{ left: `${scroll.left * 100}%`, width: `${scroll.visible * 100}%` }} />

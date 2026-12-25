@@ -312,8 +312,8 @@
 
 .dragging,
 .dragging .block,
-[data-panning],
-[data-panning] :is(.block, .lane) {
+[data-panning].canScroll,
+[data-panning].canScroll :is(.block, .lane, .handle) {
   cursor: grabbing;
 }
 
@@ -361,46 +361,100 @@
   bottom: 17px;
 }
 
-/* Blocks that go on in the next row */
+/* With a mouse the handle only covers its own edge, not the start of the next block */
+@media (hover: hover) and (pointer: fine) {
+  .handle {
+    right: -5px;
+    width: 15px;
+  }
 
-.cutLeft > span {
-  border-left-style: none;
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
+  .canScroll,
+  .canScroll :is(.block, .lane) {
+    cursor: grab;
+  }
+
+  .canScroll .handle {
+    cursor: ew-resize;
+  }
 }
 
-.cutRight > span {
-  border-right-style: none;
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
+/* Arrows to move along, where the edges fade. A finger just swipes */
+
+.page {
+  display: none;
 }
 
-/* The whole song in rows, over the timeline's place and the hidden neck's */
+@media (hover: hover) and (pointer: fine) {
+  .page {
+    position: absolute;
+    z-index: 5;
+    top: var(--ruler);
+    bottom: 0;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    padding: 0;
+    border: none;
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--surface) 55%, transparent);
+    color: var(--on-surface);
+    cursor: pointer;
+    opacity: 0.55;
+    transition: opacity 0.15s ease, background-color 0.15s ease;
+  }
 
-.timeline.sheet {
+  .page:hover,
+  .page:focus-visible {
+    background: var(--surface-container-high);
+    opacity: 1;
+  }
+
+  .pageBack {
+    left: 0;
+  }
+
+  .pageOn {
+    right: 0;
+  }
+}
+
+/* Neck hidden: the lanes stretch over the timeline's place and the neck's */
+
+.timeline.tall {
+  --ruler: 18px;
+  --lane-gap: 6px;
+  --lane: calc((var(--tall) - var(--ruler) - var(--lane-gap)) / 2);
+  --single: calc(var(--tall) - var(--ruler));
+  --tall: 290px;
+
   position: absolute;
   top: -90px;
   right: 0;
-  bottom: 0;
   left: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
   width: auto;
   margin: 0;
-  padding-bottom: 12px;
-  overflow: hidden auto;
-  overscroll-behavior: contain;
 }
 
-.sheet .grid {
-  flex-shrink: 0;
-  width: 100%;
-  margin: 0;
+.tall .bar {
+  font-size: 12px;
+  line-height: 16px;
 }
 
-.sheet .playhead {
-  bottom: auto;
+.tall .block > span {
+  border-radius: var(--radius-lg);
+  font-size: 1.125rem;
+}
+
+.tall .chord small {
+  font-size: 0.875rem;
+}
+
+.tall.single b {
+  font-size: 1.5rem;
+}
+
+.tall.single em {
+  font-size: 1.125rem;
 }
 
 @media (max-width: 767px) {
@@ -418,7 +472,13 @@
 }
 
 @media (max-width: 767px) {
-  .timeline.sheet {
+  .timeline.tall {
     top: -68px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page {
+    transition: none;
   }
 }

@@ -2,7 +2,7 @@
  * useBlockDrag - Drag blocks to move them, or their right edge to stretch them
  *
  * Dragging scrolls, with a finger or a mouse, wherever it starts. Press and hold picks a block up.
- * Only a mouse on the handle stretches right away. The browser scrolls for a finger; for a mouse
+ * With a mouse only the selected block, and its handle stretches right away. The browser scrolls for a finger; for a mouse
  * that happens here. Shows the result while dragging and hands it over on release, so one drag is
  * one step to undo.
  */
@@ -15,18 +15,18 @@ import type { BlockDrag } from '../lib/block-drag';
 import type { Lane, Song } from '../types/song';
 
 export type StartDrag = (
-  event: ReactPointerEvent, lane: Lane, id: string, mode: BlockDrag['mode']
+  event: ReactPointerEvent, lane: Lane, id: string, mode: BlockDrag['mode'], isSelected: boolean
 ) => void;
 
 interface UseBlockDragOptions<T> {
   song: Song;
-  /** Stays on screen for the whole drag, unlike the block, which can move to another row */
+  /** The part that scrolls */
   surfaceRef: RefObject<HTMLElement | null>;
   isDisabled: boolean;
   /** The time under a point on the screen */
-  getTime: (x: number, y: number) => number;
+  getTime: (x: number) => number;
   /** Called every frame, to scroll along when the pointer is near a side */
-  onHold: (x: number, y: number) => void;
+  onHold: (x: number) => void;
   /** Sizes to keep during the drag, so nothing jumps while the song gets longer or shorter */
   measure: () => T;
   onDrop: (drag: BlockDrag) => void;
@@ -41,14 +41,13 @@ export function useBlockDrag<T>({ song, surfaceRef, isDisabled, getTime, onHold,
 
   useEffect(() => () => cleanUpRef.current?.(), []);
 
-  const keepStill = useCallback((e: TouchEvent) => {
-    if (isHoldingRef.current && e.cancelable) e.preventDefault();
-  }, []);
-
   // Safari only lets a touch be kept from scrolling by a listener that was there before it began
   useEffect(() => {
     const surface = surfaceRef.current;
     if (!surface) return;
+    const keepStill = (e: TouchEvent) => {
+      if (isHoldingRef.current && e.cancelable) e.preventDefault();
+    };
     // Android opens a menu on a long press
     const noMenu = (e: Event) => {
       if (cleanUpRef.current) e.preventDefault();
@@ -59,21 +58,17 @@ export function useBlockDrag<T>({ song, surfaceRef, isDisabled, getTime, onHold,
       surface.removeEventListener('touchmove', keepStill);
       surface.removeEventListener('contextmenu', noMenu);
     };
-  }, [surfaceRef, keepStill]);
+  }, [surfaceRef]);
 
-  const start: StartDrag = (event, lane, id, mode) => {
+  const start: StartDrag = (event, lane, id, mode, isSelected) => {
     hasDraggedRef.current = false;
     const isMouse = event.pointerType === 'mouse';
     const isInstant = isMouse && mode === 'stretch';
-    if (isDisabled || (isMouse && event.button !== 0) || cleanUpRef.current) return;
+    if (isDisabled || (isMouse && (event.button !== 0 || !isSelected)) || cleanUpRef.current) return;
     // Otherwise a mouse can still turn out to be scrolling, see startPan
     if (isInstant || !isMouse) event.stopPropagation();
 
     const { pointerId, clientX: startX, clientY: startY } = event;
-    // A block that moves to another row is drawn anew. The touch stays with the old element, which
-    // is no longer inside the surface
-    const pressed = event.target as HTMLElement;
-    pressed.addEventListener('touchmove', keepStill, { passive: false });
     let startTime = 0;
     let frozen: T;
     let isPickedUp = false;
@@ -83,20 +78,20 @@ export function useBlockDrag<T>({ song, surfaceRef, isDisabled, getTime, onHold,
     let drag: BlockDrag | null = null;
 
     const update = () => {
-      const by = getTime(x, y) - startTime;
+      const by = getTime(x) - startTime;
       if (drag?.by === by) return;
       drag = { lane, id, mode, by };
       setActive({ drag, frozen });
     };
     const follow = () => {
-      onHold(x, y);
+      onHold(x);
       update();
       frame = requestAnimationFrame(follow);
     };
     const pickUp = () => {
       isPickedUp = true;
       // Measured now, as the timeline can have scrolled since the press
-      startTime = getTime(startX, startY);
+      startTime = getTime(startX);
       frozen = measure();
     };
     const holdTimer = isInstant ? undefined : setTimeout(() => {
@@ -127,7 +122,6 @@ export function useBlockDrag<T>({ song, surfaceRef, isDisabled, getTime, onHold,
     };
     const cleanUp = () => {
       clearTimeout(holdTimer);
-      pressed.removeEventListener('touchmove', keepStill);
       cancelAnimationFrame(frame);
       isHoldingRef.current = false;
       window.removeEventListener('pointermove', move);
@@ -163,7 +157,7 @@ export function useBlockDrag<T>({ song, surfaceRef, isDisabled, getTime, onHold,
     if (event.pointerType !== 'mouse' || event.button !== 0) return;
     const surface = event.currentTarget;
     const { pointerId, clientX: startX, clientY: startY } = event;
-    const { scrollLeft, scrollTop } = surface;
+    const { scrollLeft } = surface;
     let isPanning = false;
     hasDraggedRef.current = false;
 
@@ -181,7 +175,6 @@ export function useBlockDrag<T>({ song, surfaceRef, isDisabled, getTime, onHold,
         surface.dataset.panning = '';
       }
       surface.scrollLeft = scrollLeft - (e.clientX - startX);
-      surface.scrollTop = scrollTop - (e.clientY - startY);
     };
     const end = () => {
       window.removeEventListener('pointermove', move);
