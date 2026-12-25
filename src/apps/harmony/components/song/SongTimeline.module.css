@@ -13,6 +13,9 @@
 }
 
 .scroller {
+  /* Room for the handle below the chords. Doesn't take up space */
+  margin-bottom: -10px;
+  padding-bottom: 10px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
@@ -129,7 +132,8 @@
 }
 
 .chord > span {
-  background: var(--primary-bg);
+  /* On a solid layer, so bar lines don't run through the name of a long chord */
+  background: linear-gradient(var(--primary-bg), var(--primary-bg)), var(--surface);
   color: var(--primary);
   font-family: var(--font-ui);
   font-weight: 600;
@@ -315,28 +319,87 @@
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
 }
 
-/* Reaches over the right edge, so short blocks can still be moved by their middle */
+/* Reaches over the right edge, so short blocks can still be moved by their middle, and into the
+   free space above the notes and below the chords */
 .handle {
   position: absolute;
   z-index: 4;
-  top: -4px;
+  top: 0;
   right: -20px;
-  bottom: -8px;
-  width: 28px;
+  bottom: 0;
+  width: 30px;
   touch-action: none;
   cursor: ew-resize;
+}
+
+.note .handle {
+  top: calc(var(--ruler) * -1);
+}
+
+.chord .handle {
+  bottom: -12px;
 }
 
 .handle::after {
   content: '';
   position: absolute;
-  top: 9px;
-  bottom: 13px;
-  left: 3px;
+  top: 5px;
+  bottom: 5px;
+  left: 5px;
   width: 6px;
   border: 1px solid var(--surface);
   border-radius: 4px;
   background: var(--on-surface);
+}
+
+.note .handle::after {
+  top: calc(var(--ruler) + 5px);
+}
+
+.chord .handle::after {
+  bottom: 17px;
+}
+
+/* Blocks that go on in the next row */
+
+.cutLeft > span {
+  border-left-style: none;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.cutRight > span {
+  border-right-style: none;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+/* The whole song in rows, over the timeline's place and the hidden neck's */
+
+.timeline.sheet {
+  position: absolute;
+  top: -90px;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: auto;
+  margin: 0;
+  padding-bottom: 12px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+.sheet .grid {
+  flex-shrink: 0;
+  width: 100%;
+  margin: 0;
+}
+
+.sheet .playhead {
+  bottom: auto;
 }
 
 @media (max-width: 767px) {
@@ -350,5 +413,11 @@
 
   .single .chord small {
     font-size: 0.625rem;
+  }
+}
+
+@media (max-width: 767px) {
+  .timeline.sheet {
+    top: -68px;
   }
 }

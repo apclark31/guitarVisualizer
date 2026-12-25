@@ -14,8 +14,10 @@ import { isNoteTied } from './song-timeline';
 
 export interface MelodyEdit {
   melody: MelodyNote[];
-  /** Index to select afterwards, or -1 when nothing is left */
+  /** Index to select afterwards, or -1 for the slot at the end */
   selected: number;
+  /** Length for that slot. Otherwise it follows the last note */
+  slotLength?: number;
 }
 
 /** Undotted lengths, in sixteenth notes */
@@ -174,7 +176,14 @@ export function changeKey(song: Song, key: KeyContext, isPlayable: (midi: number
   };
 }
 
+/**
+ * Deleting a note leaves its space as a rest. Deleting that rest takes out the space. At the end
+ * there is nothing to hold in place, so the space becomes the slot for the next note.
+ */
 export function deleteNote(melody: readonly MelodyNote[], selected: number): MelodyEdit {
+  const isLast = selected === melody.length - 1;
+  if (!isLast && melody[selected].midi !== null) return makeRest(melody, selected);
   const next = melody.filter((_, i) => i !== selected);
+  if (isLast) return { melody: next, selected: -1, slotLength: melody[selected].length };
   return { melody: clearBrokenTies(next), selected: next.length ? Math.max(0, selected - 1) : -1 };
 }

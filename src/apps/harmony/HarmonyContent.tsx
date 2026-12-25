@@ -25,8 +25,9 @@ import { useHarmonyLibraryTabs } from './components/library/useHarmonyLibraryTab
 import { EditorDrawer } from './components/song/EditorDrawer';
 import { LaneEditor } from './components/song/LaneEditor';
 import { LaneTabs } from './components/song/LaneTabs';
+import { SongSheet } from './components/song/SongSheet';
 import { SongTimeline } from './components/song/SongTimeline';
-import type { SongTimelineHandle } from './components/song/SongTimeline';
+import type { SongTimelineHandle, SongViewProps } from './components/song/SongRow';
 import { useChordLane } from './hooks/useChordLane';
 import { useHarmonyAudioEngine } from './hooks/useHarmonyAudioEngine';
 import { useMelodyLane } from './hooks/useMelodyLane';
@@ -60,6 +61,9 @@ export function HarmonyContent() {
   const [firstLane, setFirstLane] = useState<Lane>('chords');
 
   const { tuning, keyContext, setKeyContext, setTuning, openLibrary } = useSharedStore();
+  const hasSong = useSongStore((state) => state.song !== null);
+  // Without a song, the neck holds the start choice
+  const isNeckHidden = useSharedStore((state) => state.isNeckHidden) && hasSong;
   const scaleOverlay = useHarmonyStore((state) => state.scaleOverlay);
   const {
     song, isTemplate, lanes, focus, selectedNoteId, slot, selectedChordId, chordSlot, isPlaying, isEditorOpen, candidate,
@@ -222,6 +226,29 @@ export function HarmonyContent() {
       }
     : null;
 
+  const songView: SongViewProps | null = song && {
+    song,
+    selectedNoteId,
+    selectedChordId,
+    isPlaying,
+    openCount,
+    lanes,
+    focus,
+    slot: noteSlot,
+    chordSlot: nextChord,
+    onSelectNote: melodyLane.selectNote,
+    onSelectSlot: () => {
+      if (noteSlot) melodyLane.selectSlot(noteSlot.index);
+      setEditorOpen(true);
+    },
+    onSelectChord: chordLane.selectChord,
+    onDrag: (drag) => (drag.lane === 'melody' ? melodyLane : chordLane).drop(drag),
+    onSelectChordSlot: (start) => {
+      chordLane.selectSlot(start);
+      setEditorOpen(true);
+    },
+  };
+
   const { spots, spotIndex } = melodyLane;
   const isOnMelody = focus === 'melody' && lanes.melody.isAdded;
   const choices = isOnMelody ? spots.length : voicingCount;
@@ -236,31 +263,8 @@ export function HarmonyContent() {
     <div className={styles.harmonyLayout}>
       <div className={styles.headerZone}>
         <HarmonyTitle keyContext={songKey} name={song?.name ?? 'Songs'} emptyLabel="Harmony" onOpen={() => openLibrary('songs')} />
-        {song ? (
-          <SongTimeline
-            ref={timelineRef}
-            song={song}
-            selectedNoteId={selectedNoteId}
-            selectedChordId={selectedChordId}
-            isPlaying={isPlaying}
-            openCount={openCount}
-            lanes={lanes}
-            focus={focus}
-            slot={noteSlot}
-            chordSlot={nextChord}
-            onSelectNote={melodyLane.selectNote}
-            onSelectSlot={() => {
-              if (noteSlot) melodyLane.selectSlot(noteSlot.index);
-              setEditorOpen(true);
-            }}
-            onSelectChord={chordLane.selectChord}
-            onDrag={(drag) => (drag.lane === 'melody' ? melodyLane : chordLane).drop(drag)}
-            onSelectChordSlot={(start) => {
-              chordLane.selectSlot(start);
-              setEditorOpen(true);
-            }}
-          />
-        ) : (
+        {songView && !isNeckHidden && <SongTimeline ref={timelineRef} {...songView} />}
+        {!song && (
           <div className={styles.emptyHint}>Build a progression, or find chords for a melody</div>
         )}
       </div>
@@ -275,16 +279,20 @@ export function HarmonyContent() {
             </div>
           </div>
         )}
-        <Fretboard
-          guitarStringState={shownFrets}
-          tuning={tuning}
-          displayMode="notes"
-          rootNote={chordRoot}
-          highlightedNotes={highlightedNotes}
-          activeNotePosition={marked}
-          interactive={isPickingNotes}
-          onFretClick={melodyLane.tapFret}
-        />
+        {/* Keeps its place when hidden, so nothing below moves */}
+        <div className={`${styles.neck} ${isNeckHidden ? styles.neckHidden : ''}`}>
+          <Fretboard
+            guitarStringState={shownFrets}
+            tuning={tuning}
+            displayMode="notes"
+            rootNote={chordRoot}
+            highlightedNotes={highlightedNotes}
+            activeNotePosition={marked}
+            interactive={isPickingNotes}
+            onFretClick={melodyLane.tapFret}
+          />
+        </div>
+        {songView && isNeckHidden && <SongSheet ref={timelineRef} {...songView} />}
       </div>
 
       <div className={styles.buttonsRow}>

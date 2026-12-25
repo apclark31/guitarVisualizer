@@ -14,6 +14,16 @@ function getInitialHandedness(): Handedness {
 }
 
 const NECK_VIEW_STORAGE_KEY = 'fret-atlas-neck-view';
+const NECK_HIDDEN_STORAGE_KEY = 'fret-atlas-neck-hidden';
+
+function getInitialNeckHidden(): boolean {
+  try {
+    return localStorage.getItem(NECK_HIDDEN_STORAGE_KEY) === 'true';
+  } catch {
+    // localStorage not available
+    return false;
+  }
+}
 
 function getInitialNeckView(): NeckView | null {
   try {
@@ -61,6 +71,10 @@ export interface SharedState {
   // Neck size (persisted). null until chosen; see useNeckView for the default
   neckView: NeckView | null;
   setNeckView: (view: NeckView) => void;
+
+  // Harmony can show the whole song in the neck's place (persisted)
+  isNeckHidden: boolean;
+  setNeckHidden: (isHidden: boolean) => void;
 
   // Tuning Actions
   /** Change the tuning and remember it for next time */
@@ -117,6 +131,16 @@ export const useSharedStore = create<SharedState>((set) => ({
   },
 
   // Neck size
+  isNeckHidden: getInitialNeckHidden(),
+  setNeckHidden: (isNeckHidden: boolean) => {
+    set({ isNeckHidden });
+    try {
+      localStorage.setItem(NECK_HIDDEN_STORAGE_KEY, String(isNeckHidden));
+    } catch {
+      // localStorage not available
+    }
+  },
+
   neckView: getInitialNeckView(),
   setNeckView: (neckView: NeckView) => {
     set({ neckView });

@@ -70,18 +70,16 @@ export function setChordLength(chords: readonly ChordBlock[], id: string, length
   return { chords: clean(moved.map((c) => (c.id === id ? resized : c))), selectedId: id };
 }
 
-/** Leave a gap where the chord was */
+/** Take a chord out and leave its space empty. Deleting is the same thing */
 export function restChord(chords: readonly ChordBlock[], id: string): ChordEdit {
   return { chords: clean(chords.filter((c) => c.id !== id)), selectedId: null };
 }
 
-export function deleteChord(chords: readonly ChordBlock[], id: string, isPinned: boolean): ChordEdit {
-  const chord = chords.find((c) => c.id === id);
-  const left = chords.filter((c) => c.id !== id);
-  if (!chord || isPinned) return { chords: clean(left), selectedId: null };
-  const moved = clean(shiftFrom(left, chord.start, -chord.length));
-  const before = [...moved].reverse().find((c) => c.start < chord.start);
-  return { chords: moved, selectedId: before?.id ?? moved[0]?.id ?? null };
+/** Take out empty space at this time, up to the next chord. Later chords move back */
+export function closeGap(chords: readonly ChordBlock[], start: number, length: number): ChordBlock[] {
+  const next = Math.min(Infinity, ...chords.filter((c) => endOf(c) > start).map((c) => c.start));
+  const free = Math.min(length, next - start);
+  return next === Infinity || free <= 0 ? [...chords] : clean(shiftFrom(chords, next, -free));
 }
 
 /**

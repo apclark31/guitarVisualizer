@@ -46,10 +46,15 @@ describe('adding and removing', () => {
     expect(new Set(twice.map((n) => n.id)).size).toBe(3);
   });
 
-  it('selects a neighbor after deleting, or nothing', () => {
-    expect(deleteNote(melodyOf(60, 62, 64), 1).selected).toBe(0);
-    expect(deleteNote(melodyOf(60, 62), 0).selected).toBe(0);
-    expect(deleteNote(melodyOf(60), 0)).toEqual({ melody: [], selected: -1 });
+  it('leaves a rest where a note was deleted, which can be deleted too', () => {
+    const { melody, selected } = deleteNote(melodyOf(60, 62, 64), 1);
+    expect([show(melody), selected]).toEqual(['60 - 64', 1]);
+    expect(show(deleteNote(melody, 1).melody)).toBe('60 64');
+  });
+
+  it('goes back to the slot when the last note is deleted, keeping its length', () => {
+    const melody = setLength(melodyOf(60, 62), 1, 2).melody;
+    expect(deleteNote(melody, 1)).toEqual({ melody: melody.slice(0, 1), selected: -1, slotLength: 2 });
   });
 });
 
@@ -77,7 +82,7 @@ describe('ties', () => {
 
   it('drops a tie when its partner goes away', () => {
     expect(show(makeRest(melodyOf(60, '60~'), 0).melody)).toBe('- 60');
-    expect(show(deleteNote(melodyOf(60, '60~'), 0).melody)).toBe('60');
+    expect(show(deleteNote(melodyOf(60, '60~'), 0).melody)).toBe('- 60');
     expect(show(insertNote(melodyOf(60, '60~'), 1, { midi: 62, length: 4 }).melody)).toBe('60 62 60');
   });
 

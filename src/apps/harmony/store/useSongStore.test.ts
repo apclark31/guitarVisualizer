@@ -239,6 +239,21 @@ describe('chords', () => {
     expect([chords(store), store.getState().chordSlot]).toEqual([[['G', 8, 4]], { start: 4, length: 4 }]);
   });
 
+  it('leave their space when deleted, and can be filled without moving anything', async () => {
+    const store = await reload();
+    store.getState().startSong(C_MAJOR, 'chords');
+    [D_MINOR, G_MAJOR, D_MINOR].forEach(store.getState().fillChordSlot);
+    store.getState().select(null, store.getState().song!.chords[1].id);
+    store.getState().editChords(restChord);
+    expect(chords(store)).toEqual([['D', 0, 4], ['D', 8, 4]]);
+    store.getState().fillChordSlot(G_MAJOR);
+    expect(chords(store)).toEqual([['D', 0, 4], ['G', 4, 4], ['D', 8, 4]]);
+    expect([store.getState().chordSlot, store.getState().selectedChordId]).toEqual([null, store.getState().song!.chords[1].id]);
+    store.getState().editChords(restChord);
+    store.getState().closeChordGap();
+    expect([chords(store), store.getState().chordSlot]).toEqual([[['D', 0, 4], ['D', 4, 4]], null]);
+  });
+
   it('move along when one gets longer, until there is a melody', async () => {
     const store = await reload();
     store.getState().startSong(C_MAJOR, 'chords');

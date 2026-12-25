@@ -37,6 +37,7 @@ interface UseMelodyLaneOptions {
 
 export function useMelodyLane({ chordFrets, playNote, stop }: UseMelodyLaneOptions) {
   const tuning = useSharedStore((state) => state.tuning);
+  const isNeckHidden = useSharedStore((state) => state.isNeckHidden);
   const song = useSongStore((state) => state.song);
   const selectedNoteId = useSongStore((state) => state.selectedNoteId);
   const slot = useSongStore((state) => state.slot);
@@ -181,7 +182,7 @@ export function useMelodyLane({ chordFrets, playNote, stop }: UseMelodyLaneOptio
       title: `${slot ? 'Next note' : midi === null ? 'Rest' : getNoteName(midi, key)} · ${getPlaceLabel(time, timeSignature)}`,
       hint: candidate && isNewNote
         ? `${getNoteName(candidate.midi, key)}: tap again quickly, or press ${slot ? 'Add' : 'Change'}`
-        : isTied ? 'Tied notes change together' : `Tap the neck twice to ${verb}`,
+        : isTied ? 'Tied notes change together' : isNeckHidden ? `Pick a note to ${verb}` : `Tap the neck twice to ${verb}`,
       length: slot?.length ?? selectedNote?.length ?? 1,
       onLength: (length) => (slot ? setSlotLength(length) : edit((notes, i) => setLength(notes, i, length))),
       pads: getKeyChromas(key).map((chroma) => {

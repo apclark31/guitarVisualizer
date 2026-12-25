@@ -4,7 +4,7 @@
 
 import { useCallback, useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
-import type { SongTimelineHandle } from '../components/song/SongTimeline';
+import type { SongTimelineHandle } from '../components/song/SongRow';
 import { getChordAt, getNoteAt } from '../lib/song-timeline';
 import { useSongStore } from '../store/useSongStore';
 import type { Selection } from '../store/useSongStore';

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChordBlock } from '../types/song';
 import {
-  changeChord, deleteChord, insertChord, repeatChord, restChord, setChordLength, toggleChordTie,
+  changeChord, closeGap, insertChord, repeatChord, restChord, setChordLength, toggleChordTie,
 } from './chord-edit';
 
 const chord = (root: string, start: number, length = 4): ChordBlock =>
@@ -20,10 +20,6 @@ describe('without a melody, later chords move along', () => {
     const gap = [chord('C', 0), chord('A', 6)];
     expect(show(insertChord(gap, { ...D, start: 4, length: 4 }, false).chords)).toBe('C@0+4 D@4+4 A@8+4');
   });
-  it('when one is deleted, which selects the one before', () => {
-    const result = deleteChord(SONG, 'G', false);
-    expect([show(result.chords), result.selectedId]).toEqual(['C@0+4 A@4+4', 'C']);
-  });
 });
 
 describe('under a melody, chords keep their place', () => {
@@ -31,10 +27,22 @@ describe('under a melody, chords keep their place', () => {
     expect(show(setChordLength(SONG, 'C', 6, true).chords)).toBe('C@0+6 G@6+2 A@8+4');
     expect(show(setChordLength(SONG, 'C', 8, true).chords)).toBe('C@0+8 A@8+4');
   });
-  it('a shorter, deleted or added chord moves nothing', () => {
+  it('a shorter or added chord moves nothing', () => {
     expect(show(setChordLength(SONG, 'C', 2, true).chords)).toBe('C@0+2 G@4+4 A@8+4');
-    expect(show(deleteChord(SONG, 'G', true).chords)).toBe('C@0+4 A@8+4');
     expect(show(insertChord(SONG, { ...D, start: 4, length: 4 }, true).chords)).toBe('C@0+4 D@4+4 A@8+4');
+  });
+});
+
+describe('deleting', () => {
+  it('leaves the space empty', () => {
+    expect(show(restChord(SONG, 'G').chords)).toBe('C@0+4 A@8+4');
+  });
+  it('can take out the empty space afterwards', () => {
+    const { chords } = restChord(SONG, 'G');
+    expect(show(closeGap(chords, 4, 4))).toBe('C@0+4 A@4+4');
+    expect(show(closeGap(chords, 4, 2))).toBe('C@0+4 A@6+4');
+    expect(show(closeGap(chords, 0, 4))).toBe('C@0+4 A@8+4');
+    expect(show(closeGap(chords, 12, 4))).toBe('C@0+4 A@8+4');
   });
 });
 

@@ -7,7 +7,7 @@ import { Note } from '@tonaljs/tonal';
 import { useSharedStore } from '../../../shared/store';
 import type { GuitarStringState, StringIndex } from '../../../shared/types';
 import type { LaneEditorProps } from '../components/song/LaneEditor';
-import { changeChord, deleteChord, getTieChord, repeatChord, restChord, setChordLength, toggleChordTie } from '../lib/chord-edit';
+import { changeChord, closeGap, getTieChord, repeatChord, restChord, setChordLength, toggleChordTie } from '../lib/chord-edit';
 import type { ChordContent, ChordEdit } from '../lib/chord-edit';
 import { applyDrag } from '../lib/block-drag';
 import type { BlockDrag } from '../lib/block-drag';
@@ -34,7 +34,7 @@ export function useChordLane({ playNotes, stop, onMore }: UseChordLaneOptions) {
   const song = useSongStore((state) => state.song);
   const selectedChordId = useSongStore((state) => state.selectedChordId);
   const chordSlot = useSongStore((state) => state.chordSlot);
-  const { select, setFocus, editChords, fillChordSlot, openChordSlot, setChordSlotLength, setVoicingIndex, openSlot } = useSongStore.getState();
+  const { select, setFocus, editChords, fillChordSlot, openChordSlot, setChordSlotLength, setVoicingIndex, openSlot, closeChordGap } = useSongStore.getState();
 
   const chord = song?.chords.find((c) => c.id === selectedChordId) ?? null;
   const frets = useMemo(() => getChordFrets(chord, tuning), [chord, tuning]);
@@ -107,6 +107,11 @@ export function useChordLane({ playNotes, stop, onMore }: UseChordLaneOptions) {
     edit(() => ({ chords: result.chords, selectedId: drag.id }));
   };
 
+  const withoutPlayback = (action: () => void) => {
+    stop();
+    action();
+  };
+
   const stepVoicing = (by: 1 | -1) => {
     if (!chord || voicingCount < 2) return;
     stop();
@@ -118,6 +123,7 @@ export function useChordLane({ playNotes, stop, onMore }: UseChordLaneOptions) {
   const getEditor = (): LaneEditorProps | null => {
     if (!song) return null;
     const { key, timeSignature, melody } = song;
+    const melodyHasNotes = melody.some((note) => note.midi !== null);
     const length = chord?.length ?? chordSlot?.length ?? getDefaultChordLength(timeSignature);
     const start = chord?.start ?? chordSlot?.start ?? 0;
     /** The first melody note heard while this chord lasts */
@@ -127,6 +133,9 @@ export function useChordLane({ playNotes, stop, onMore }: UseChordLaneOptions) {
     const melodyChroma = melodyNote === null ? null : melodyNote % 12;
     const tie = chord && getTieChord(song.chords, chord.id);
     const hasChord = chord !== null;
+    // Under a melody, taking out space would pull later chords away from their notes
+    const hasGap = !melodyHasNotes && chordSlot !== null &&
+      closeGap(song.chords, chordSlot.start, chordSlot.length).some((c, i) => c.start !== song.chords[i].start);
 
     return {
       padsLabel: 'Chord',
@@ -161,8 +170,11 @@ export function useChordLane({ playNotes, stop, onMore }: UseChordLaneOptions) {
         { label: 'Tie', icon: 'tie', isEnabled: hasChord, isOn: Boolean(tie?.isTied), onClick: () => edit(toggleChordTie) },
         { label: 'Insert', name: 'Insert after', icon: 'insert', isEnabled: hasChord, onClick: () => selectSlot(start + length) },
       ],
-      canDelete: hasChord,
-      onDelete: () => edit(deleteChord),
+      canDelete: hasChord || hasGap,
+      onDelete: () => {
+        if (chord) edit((chords, id) => restChord(chords, id));
+        else withoutPlayback(closeChordGap);
+      },
     };
   };
 

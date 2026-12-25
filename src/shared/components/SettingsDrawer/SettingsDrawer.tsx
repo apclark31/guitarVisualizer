@@ -6,6 +6,7 @@
  */
 
 import { useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { useNeckView } from '../../hooks/useNeckView';
 import { useTheme } from '../../hooks/useTheme';
@@ -53,6 +54,10 @@ export function SettingsDrawer({ isOpen, onClose }: SettingsDrawerProps) {
   const neckView = useNeckView();
   const setNeckView = useSharedStore((state) => state.setNeckView);
   const isMobile = useIsMobile();
+  const isNeckHidden = useSharedStore((state) => state.isNeckHidden);
+  const setNeckHidden = useSharedStore((state) => state.setNeckHidden);
+  // Only Harmony has something to show in the neck's place
+  const canHideNeck = useLocation().pathname.startsWith('/harmony');
 
   useEffect(() => {
     if (!isOpen) return;
@@ -81,16 +86,22 @@ export function SettingsDrawer({ isOpen, onClose }: SettingsDrawerProps) {
           <Setting
             label="Neck size"
             hint={
-              isMobile
+              canHideNeck
+                ? 'Larger scrolls sideways. Hidden shows your whole song instead.'
+                : isMobile
                 ? 'Whole neck shows every fret but small. Larger is easier to tap, and scrolls sideways.'
                 : 'Larger scrolls sideways.'
             }
-            value={neckView ?? 'fit'}
+            value={canHideNeck && isNeckHidden ? 'hidden' : neckView ?? 'fit'}
             options={[
               { value: 'fit', label: 'Whole neck' },
               { value: 'scroll', label: 'Larger' },
+              ...(canHideNeck ? [{ value: 'hidden', label: 'Hidden' } as const] : []),
             ]}
-            onChange={setNeckView}
+            onChange={(view) => {
+              if (canHideNeck) setNeckHidden(view === 'hidden');
+              if (view !== 'hidden') setNeckView(view);
+            }}
           />
           <Setting
             label="Playing hand"

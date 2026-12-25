@@ -21,7 +21,7 @@
   padding: 0;
 }
 
-.headerZone > :last-child {
+.headerZone > :last-child:not(:first-child) {
   margin-top: auto;
 }
 
@@ -46,7 +46,15 @@
   width: 100%;
 }
 
-/* Overlay on fretboard when no key is set */
+.neck {
+  width: 100%;
+}
+
+.neckHidden {
+  visibility: hidden;
+}
+
+/* Overlay on fretboard before a song is started */
 .fretboardOverlay {
   position: absolute;
   inset: 0;

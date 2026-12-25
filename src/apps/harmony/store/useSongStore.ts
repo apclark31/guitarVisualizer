@@ -18,7 +18,7 @@ import { getPresetById } from '../config/presets';
 import { DEFAULT_NOTE_LENGTH, DEFAULT_TEMPO, MAX_TEMPO, MIN_TEMPO, TEMPO_STEP_MS, UNDO_LIMIT } from '../config/constants';
 import { changeKey, createId, insertNote } from '../lib/melody-edit';
 import type { MelodyEdit } from '../lib/melody-edit';
-import { changeChord, getChordsEnd, insertChord } from '../lib/chord-edit';
+import { changeChord, closeGap, getChordsEnd, insertChord } from '../lib/chord-edit';
 import type { ChordContent, ChordEdit } from '../lib/chord-edit';
 import { getChordsFromDegrees } from '../lib/song-link';
 import { getDefaultChordLength, getNoteSpots } from '../lib/song-timeline';
@@ -110,6 +110,8 @@ export interface SongState extends Selection {
   /** Select an empty place for a chord. Without a time, after the last one */
   openChordSlot: (start?: number) => void;
   setChordSlotLength: (length: number) => void;
+  /** Take the empty space at the slot out of the song */
+  closeChordGap: () => void;
 
   undo: () => void;
   redo: () => void;
@@ -322,11 +324,10 @@ export const useSongStore = create<SongState>((set, get) => {
     editMelody: (edit) => {
       const { song, selectedNoteId } = get();
       if (!song) return;
-      const { melody, selected } = edit(song.melody, song.melody.findIndex((n) => n.id === selectedNoteId));
+      const { melody, selected, slotLength } = edit(song.melody, song.melody.findIndex((n) => n.id === selectedNoteId));
       editContent({ melody }, {
         selectedNoteId: melody[selected]?.id ?? null,
-        // Nothing left to select, so wait for a first note
-        slot: melody.length ? null : getSlot(melody, 0),
+        slot: melody[selected] ? null : { ...getSlot(melody, melody.length), ...(slotLength ? { length: slotLength } : {}) },
       });
     },
 
@@ -367,8 +368,10 @@ export const useSongStore = create<SongState>((set, get) => {
         set({ chordSlot: next });
         return;
       }
-      const { chords } = insertChord(song.chords, { ...chord, ...chordSlot }, isPinned(song));
-      editContent({ chords }, { selectedChordId: null, chordSlot: next });
+      const { chords, selectedId } = insertChord(song.chords, { ...chord, ...chordSlot }, isPinned(song));
+      // A gap that is now exactly full stays selected. Moving on would push the next chord aside
+      const isFull = song.chords.some((c) => c.start === next.start);
+      editContent({ chords }, isFull ? { selectedChordId: selectedId, chordSlot: null } : { selectedChordId: null, chordSlot: next });
     },
 
     openChordSlot: (start) => {
@@ -381,6 +384,15 @@ export const useSongStore = create<SongState>((set, get) => {
     setChordSlotLength: (length) => {
       const { chordSlot } = get();
       if (chordSlot) set({ chordSlot: { ...chordSlot, length } });
+    },
+
+    closeChordGap: () => {
+      const { song, chordSlot } = get();
+      if (!song || !chordSlot) return;
+      const chords = closeGap(song.chords, chordSlot.start, chordSlot.length);
+      // Select the chord that moved into its place, so the change shows
+      const moved = chords.find((c) => c.start === chordSlot.start);
+      editContent({ chords }, moved ? { selectedChordId: moved.id, chordSlot: null } : {});
     },
 
     undo: () => travel('undoStack', 'redoStack'),
