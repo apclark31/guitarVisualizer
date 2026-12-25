@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { EXAMPLE_SONGS, getExampleById } from '../config/example-songs';
+import { EXAMPLE_SONGS } from '../config/example-songs';
+import { getExampleById } from './build-song';
 import type { Song } from '../types/song';
 import { decodeSong, encodeSong, getChordsFromDegrees } from './song-link';
 

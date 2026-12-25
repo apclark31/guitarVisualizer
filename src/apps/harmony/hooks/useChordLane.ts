@@ -12,10 +12,11 @@ import type { ChordContent, ChordEdit } from '../lib/chord-edit';
 import { applyDrag } from '../lib/block-drag';
 import type { BlockDrag } from '../lib/block-drag';
 import { getChordName } from '../lib/chord-labels';
+import { getHeardNotes } from '../lib/chord-suggest';
 import { getNoteName } from '../lib/note-names';
 import { getPlaceLabel } from '../lib/place-label';
 import { getKeyChords } from '../lib/song-link';
-import { getDefaultChordLength, getNoteAt, getTimedMelody } from '../lib/song-timeline';
+import { getDefaultChordLength, getNoteAt } from '../lib/song-timeline';
 import { getChordFrets, getChordVoicings, useSongStore } from '../store/useSongStore';
 import type { ChordBlock } from '../types/song';
 
@@ -34,7 +35,7 @@ export function useChordLane({ playNotes, stop, onMore }: UseChordLaneOptions) {
   const song = useSongStore((state) => state.song);
   const selectedChordId = useSongStore((state) => state.selectedChordId);
   const chordSlot = useSongStore((state) => state.chordSlot);
-  const { select, setFocus, editChords, fillChordSlot, openChordSlot, setChordSlotLength, setVoicingIndex, openSlot, closeChordGap } = useSongStore.getState();
+  const { select, setFocus, editChords, fillChordSlot, placeChord, openChordSlot, setChordSlotLength, setVoicingIndex, openSlot, closeChordGap } = useSongStore.getState();
 
   const chord = song?.chords.find((c) => c.id === selectedChordId) ?? null;
   const frets = useMemo(() => getChordFrets(chord, tuning), [chord, tuning]);
@@ -63,16 +64,21 @@ export function useChordLane({ playNotes, stop, onMore }: UseChordLaneOptions) {
     hear(state.song?.chords.find((c) => c.id === state.selectedChordId) ?? null);
   };
 
-  /** Put a chord in the slot, or give it to the selected one */
-  const choose = (newRoot: string, newQuality: string) => {
+  /**
+   * Put a chord in the slot, or give it to the selected one. With `staysSelected` the slot doesn't
+   * move on, so the next choice replaces this one
+   */
+  const choose = (content: ChordContent, staysSelected = false) => {
     stop();
-    const content = { root: newRoot, quality: newQuality, voicingIndex: 0 };
     if (chord) {
-      edit((chords, id) => changeChord(chords, id, content));
+      const isSame = chord.root === content.root && chord.quality === content.quality && chord.voicingIndex === content.voicingIndex;
+      if (isSame) hear(chord);
+      else edit((chords, id) => changeChord(chords, id, content));
       return;
     }
     if (!useSongStore.getState().chordSlot) openChordSlot();
-    fillChordSlot(content);
+    if (staysSelected) placeChord(content);
+    else fillChordSlot(content);
     hear(content);
   };
 
@@ -127,9 +133,7 @@ export function useChordLane({ playNotes, stop, onMore }: UseChordLaneOptions) {
     const length = chord?.length ?? chordSlot?.length ?? getDefaultChordLength(timeSignature);
     const start = chord?.start ?? chordSlot?.start ?? 0;
     /** The first melody note heard while this chord lasts */
-    const melodyNote = getTimedMelody(melody).find(({ note, start: at }) =>
-      note.midi !== null && at < start + length && at + note.length > start
-    )?.note.midi ?? null;
+    const melodyNote = getHeardNotes(melody, start, length)[0]?.midi ?? null;
     const melodyChroma = melodyNote === null ? null : melodyNote % 12;
     const tie = chord && getTieChord(song.chords, chord.id);
     const hasChord = chord !== null;
@@ -158,10 +162,15 @@ export function useChordLane({ playNotes, stop, onMore }: UseChordLaneOptions) {
           )),
           name: `${name}${hasMelodyNote ? ', contains the melody note' : ''}`,
           isOn: chord !== null && chord.root === padRoot && chord.quality === padQuality,
-          onClick: () => choose(padRoot, padQuality),
+          onClick: () => choose({ root: padRoot, quality: padQuality, voicingIndex: 0 }),
         };
       }),
-      extraPad: { id: 'more', label: '+ More', detail: 'chords', name: 'More chords', isExtra: true, onClick: onMore },
+      extraPad: melodyNote === null
+        ? { id: 'more', label: '+ More', detail: 'chords', name: 'More chords', isExtra: true, onClick: onMore }
+        : {
+            id: 'more', label: `With ${getNoteName(melodyNote, key)}`, detail: 'chords',
+            name: `Chords with ${getNoteName(melodyNote, key)}`, isExtra: true, onClick: onMore,
+          },
       actions: [
         { label: 'Voicing', name: 'Previous voicing', icon: 'previous', isEnabled: voicingCount > 1, onClick: () => stepVoicing(-1) },
         { label: 'Voicing', name: 'Next voicing', icon: 'next', isEnabled: voicingCount > 1, onClick: () => stepVoicing(1) },

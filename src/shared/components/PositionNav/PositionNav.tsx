@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import styles from './PositionNav.module.css';
 
 interface PositionNavProps {
@@ -9,6 +10,8 @@ interface PositionNavProps {
   inactive?: boolean;
   highlight?: boolean;
   dataTour?: string;
+  /** Sits at the end of the row, without moving the rest */
+  action?: ReactNode;
 }
 
 export function PositionNav({
@@ -20,6 +23,7 @@ export function PositionNav({
   inactive = false,
   highlight = false,
   dataTour,
+  action,
 }: PositionNavProps) {
   const labelClass = [
     styles.label,
@@ -48,6 +52,7 @@ export function PositionNav({
       >
         &rsaquo;
       </button>
+      {action && <div className={styles.action}>{action}</div>}
     </div>
   );
 }

@@ -1,62 +1,47 @@
 /**
  * SongsPanel - Your songs, the examples and common chord progressions, as a LibrarySheet tab panel
+ *
+ * Songs that come with the app are real links, so they can be copied or opened in a new tab.
  */
 
 import { useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { useSharedStore } from '../../../../shared/store';
 import type { KeyContext } from '../../../../shared/types';
-import { EXAMPLE_SONGS } from '../../config/example-songs';
-import type { ExampleGroup } from '../../config/example-songs';
-import { PRESETS } from '../../config/presets';
-import { getKeyChords } from '../../lib/song-link';
+import { EXAMPLE_GROUPS, EXAMPLE_SONGS } from '../../config/example-songs';
+import { getExamplePath, SONGS_PATH } from '../../lib/build-song';
 import { useSongStore } from '../../store/useSongStore';
 import type { TimeSignature } from '../../types/song';
 import panel from './HarmonyScalePanel.module.css';
 import styles from './SongsPanel.module.css';
 
-const GROUPS: ReadonlyArray<{ group: ExampleGroup; title: string }> = [
-  { group: 'groove', title: 'Grooves' },
-  { group: 'traditional', title: 'Traditional' },
-];
-
 const MAX_NAME_LENGTH = 40;
 
-interface SongRowProps {
-  song: { name: string; key: KeyContext; timeSignature: TimeSignature };
-  isOpen: boolean;
-  onOpen: () => void;
+interface SongLabelProps {
+  song: { name: string; key: KeyContext; timeSignature: TimeSignature; numerals?: string };
+  isOpen?: boolean;
 }
 
-function SongRow({ song: { name, key, timeSignature }, isOpen, onOpen }: SongRowProps) {
+/** Name, then what kind of song it is */
+export function SongLabel({ song: { name, key, timeSignature, numerals }, isOpen = false }: SongLabelProps) {
   return (
-    <button className={`${panel.scale} ${isOpen ? panel.scaleActive : ''}`} aria-pressed={isOpen} onClick={onOpen}>
+    <>
       <span className={`${styles.name} ${isOpen ? panel.scaleNameActive : ''}`}>{name}</span>
-      <span className={panel.scaleNotes}>
-        {key.root}{key.type === 'minor' ? 'm' : ''} {timeSignature}
-      </span>
-    </button>
+      <span className={panel.scaleNotes}>{numerals ?? `${key.root}${key.type === 'minor' ? 'm' : ''} ${timeSignature}`}</span>
+    </>
   );
 }
-
-const DEFAULT_KEY: KeyContext = { root: 'C', type: 'major' };
 
 export function SongsPanel() {
   const closeLibrary = useSharedStore((state) => state.closeLibrary);
   const openSongId = useSongStore((state) => state.song?.id);
   const savedSongs = useSongStore((state) => state.savedSongs);
   const keyContext = useSharedStore((state) => state.keyContext);
-  const { openExample, openPreset, openSaved, closeSong, renameSong, deleteSong } = useSongStore.getState();
-
-  const key = keyContext ?? DEFAULT_KEY;
-  const numerals = getKeyChords(key).map((chord) => chord.numeral);
+  const { pathname, search } = useLocation();
+  const { openExample, openSaved, closeSong, renameSong, deleteSong } = useSongStore.getState();
 
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
-
-  const open = (openSong: () => void) => {
-    openSong();
-    closeLibrary();
-  };
 
   return (
     <div className={panel.panel}>
@@ -98,7 +83,16 @@ export function SongsPanel() {
                 />
               </form>
             ) : (
-              <SongRow song={song} isOpen={song.id === openSongId} onOpen={() => open(() => openSaved(song.id))} />
+              <button
+                className={`${panel.scale} ${song.id === openSongId ? panel.scaleActive : ''}`}
+                aria-pressed={song.id === openSongId}
+                onClick={() => {
+                  openSaved(song.id);
+                  closeLibrary();
+                }}
+              >
+                <SongLabel song={song} isOpen={song.id === openSongId} />
+              </button>
             )}
             <button className={styles.action} onClick={() => setRenamingId(song.id)} disabled={renamingId === song.id}>
               Rename
@@ -116,36 +110,35 @@ export function SongsPanel() {
           </div>
         ))}
 
-        {GROUPS.map(({ group, title }) => (
+        {EXAMPLE_GROUPS.map(({ group, title }) => (
           <div key={group} className={styles.group}>
             <h4 className={panel.optionTitle}>{title}</h4>
-            {EXAMPLE_SONGS.filter((song) => song.group === group).map((song) => (
-              <SongRow
-                key={song.id}
-                song={song}
-                isOpen={song.id === openSongId}
-                onOpen={() => open(() => openExample(song.id))}
-              />
-            ))}
+            {EXAMPLE_SONGS.filter((song) => song.group === group).map((song) => {
+              // Progressions open in the key you are in, the rest in their own
+              const key = group === 'progression' ? keyContext : null;
+              const path = getExamplePath(song.id, key);
+              const isOpen = song.id === openSongId;
+              return (
+                <Link
+                  key={song.id}
+                  to={path}
+                  replace
+                  className={`${panel.scale} ${styles.link} ${isOpen ? panel.scaleActive : ''}`}
+                  aria-current={isOpen || undefined}
+                  onClick={() => {
+                    // The address opens the song, unless we are there already
+                    if (path === pathname + search) openExample(song.id, key);
+                    closeLibrary();
+                  }}
+                >
+                  <SongLabel song={song} isOpen={isOpen} />
+                </Link>
+              );
+            })}
           </div>
         ))}
-        <div className={styles.group}>
-          <h4 className={panel.optionTitle}>Chord progressions</h4>
-          {PRESETS.map((preset) => (
-            <button
-              key={preset.id}
-              className={`${panel.scale} ${preset.id === openSongId ? panel.scaleActive : ''}`}
-              aria-pressed={preset.id === openSongId}
-              onClick={() => open(() => openPreset(preset.id, key))}
-            >
-              <span className={`${styles.name} ${preset.id === openSongId ? panel.scaleNameActive : ''}`}>
-                {preset.name.replace(/ \(.*\)$/, '')}
-              </span>
-              <span className={panel.scaleNotes}>{preset.degrees.map((d) => numerals[d - 1]).join(' ')}</span>
-            </button>
-          ))}
-        </div>
         <p className={styles.hint}>Change one of these and it becomes your own copy.</p>
+        <Link className={`${panel.scale} ${styles.link}`} to={SONGS_PATH} onClick={closeLibrary}>All songs, with links</Link>
       </div>
     </div>
   );

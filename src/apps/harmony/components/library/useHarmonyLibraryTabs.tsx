@@ -8,13 +8,11 @@ import { SongsPanel } from './SongsPanel';
 import { KeyPanel } from '../../../../shared/components/LibrarySheet/panels/KeyPanel';
 import { TuningPanel } from '../../../../shared/components/LibrarySheet/panels/TuningPanel';
 import type { LibraryTab } from '../../../../shared/components/LibrarySheet';
+import type { ChordContent } from '../../lib/chord-edit';
 import type { KeyContext } from '../../../../shared/types';
 
 interface UseHarmonyLibraryTabsOptions {
-  /** What choosing a chord does, e.g. "Add" or "Change G" */
-  chordActionLabel: string;
-  onChooseChord: (root: string, quality: string) => void;
-  playNotes: (notes: string[]) => Promise<void>;
+  onChooseChord: (chord: ChordContent) => void;
   onSelectKey: (key: KeyContext) => void;
   /** A song always has a key */
   canClearKey: boolean;
@@ -22,15 +20,11 @@ interface UseHarmonyLibraryTabsOptions {
 }
 
 export function useHarmonyLibraryTabs({
-  chordActionLabel, onChooseChord, playNotes, onSelectKey, canClearKey, onSelectTuning,
+  onChooseChord, onSelectKey, canClearKey, onSelectTuning,
 }: UseHarmonyLibraryTabsOptions): LibraryTab[] {
   return [
     { id: 'songs', label: 'Songs', render: () => <SongsPanel /> },
-    {
-      id: 'library',
-      label: 'Chords',
-      render: () => <HarmonyChordPanel actionLabel={chordActionLabel} onInsert={onChooseChord} playNotes={playNotes} />,
-    },
+    { id: 'library', label: 'Chords', render: () => <HarmonyChordPanel onChoose={onChooseChord} /> },
     { id: 'key', label: 'Key', render: () => <KeyPanel onSelect={onSelectKey} canClear={canClearKey} /> },
     { id: 'scale', label: 'Scale', render: () => <HarmonyScalePanel /> },
     { id: 'tuning', label: 'Tuning', render: () => <TuningPanel onSelectTuning={onSelectTuning} /> },

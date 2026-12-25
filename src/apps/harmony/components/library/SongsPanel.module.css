@@ -81,3 +81,22 @@
   font-size: 0.8125rem;
   color: var(--on-surface-muted);
 }
+
+.link {
+  flex-shrink: 0;
+  box-sizing: border-box;
+  gap: 12px;
+  text-decoration: none;
+}
+
+/* A long name is cut short, and never pushes the buttons beside it off the screen */
+.row > button:first-child {
+  flex: 1;
+  gap: 12px;
+  min-width: 0;
+}
+
+.name + span {
+  flex-shrink: 0;
+  white-space: nowrap;
+}

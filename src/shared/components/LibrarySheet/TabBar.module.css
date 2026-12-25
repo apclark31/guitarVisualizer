@@ -37,6 +37,30 @@
   font-weight: 600;
 }
 
+.close {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--on-surface-muted);
+  cursor: pointer;
+}
+
+.close:hover {
+  color: var(--on-surface);
+}
+
+/* Room for the close button on phones */
+@media (max-width: 767px) {
+  .tab:not(:only-child):has(~ .close) {
+    padding-inline: 4px;
+  }
+}
+
 .badge {
   display: inline-flex;
   align-items: center;

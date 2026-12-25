@@ -244,6 +244,24 @@
   border-color: var(--primary);
 }
 
+/* Phones: takes out the selected chord or note, in the free end of the position row */
+.deleteBtn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--on-surface-muted);
+  cursor: pointer;
+}
+
+.deleteBtn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
 /* Scale overlay is on */
 .scaleBtnOn {
   border-color: var(--primary);

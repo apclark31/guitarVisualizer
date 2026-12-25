@@ -2,12 +2,20 @@
 /* < 1 of 5 > style nav used across Chords, Scales, Harmony */
 
 .positionNav {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-4);
   padding-top: 10px;
   padding-bottom: 6px;
+}
+
+.action {
+  position: absolute;
+  top: calc(50% + 2px);
+  right: 0;
+  transform: translateY(-50%);
 }
 
 .navBtn {

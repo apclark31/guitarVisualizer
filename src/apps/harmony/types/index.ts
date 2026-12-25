@@ -13,16 +13,6 @@ export interface ScaleOverlaySettings {
   showRings: boolean;
 }
 
-/** Preset progression definition */
-export interface Preset {
-  id: string;
-  name: string;
-  /** Scale degrees (1-7) */
-  degrees: number[];
-  /** Optional description */
-  description?: string;
-}
-
 /** Harmony store state */
 export interface HarmonyState {
   scaleOverlay: ScaleOverlaySettings;

@@ -17,6 +17,8 @@
       "has": [{ "type": "query", "key": "k" }],
       "destination": "/api/og?_app=harmony"
     },
+    { "source": "/harmony/songs/:song/", "destination": "/api/og?_app=harmony&_song=:song" },
+    { "source": "/harmony/songs/:song", "destination": "/api/og?_app=harmony&_song=:song" },
     { "source": "/(.*)", "destination": "/index.html" }
   ],
   "redirects": [

@@ -270,13 +270,20 @@ describe('chords', () => {
     expect(chords(store)).toEqual([['D', 0, 8], ['G', 8, 2]]);
   });
 
-  it('come from a preset, which becomes yours on the first edit', async () => {
+  it('come from a progression in the key you are in, which becomes yours on the first edit', async () => {
     const store = await reload();
-    store.getState().openPreset('pop-1564', C_MAJOR);
-    expect(chords(store)).toEqual([['C', 0, 4], ['G', 4, 4], ['A', 8, 4], ['F', 12, 4]]);
+    store.getState().openExample('pop-i-v-vi-iv', { root: 'G', type: 'major' });
+    expect(chords(store)?.slice(0, 4)).toEqual([['G', 0, 16], ['D', 16, 16], ['E', 32, 16], ['C', 48, 16]]);
     expect(store.getState().savedSongs).toEqual([]);
     store.getState().editChords(restChord);
-    expect(store.getState().savedSongs.map((s) => s.name)).toEqual(['Pop (I-V-vi-IV), my version']);
+    expect(store.getState().savedSongs.map((s) => s.name)).toEqual(['Pop, my version']);
+  });
+
+  it('stay selected when chosen in the Library, so the next choice replaces them', async () => {
+    const store = await reload();
+    store.getState().startSong(C_MAJOR, 'chords');
+    store.getState().placeChord({ root: 'C', quality: 'Major', voicingIndex: 0 });
+    expect([store.getState().selectedChordId, store.getState().chordSlot]).toEqual([store.getState().song!.chords[0].id, null]);
   });
 });
 

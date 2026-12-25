@@ -46,9 +46,11 @@ export function useLibraryAudio(): LibraryAudioContext {
 
 interface LibrarySheetProps {
   tabs: LibraryTab[];
+  /** Start here, in px from the top of the screen, and leave what is above it in use */
+  top?: number;
 }
 
-export function LibrarySheet({ tabs }: LibrarySheetProps) {
+export function LibrarySheet({ tabs, top }: LibrarySheetProps) {
   const { isLibraryOpen, closeLibrary, activeLibraryTab, setActiveLibraryTab } =
     useSharedStore();
 
@@ -62,11 +64,13 @@ export function LibrarySheet({ tabs }: LibrarySheetProps) {
       isOpen={isLibraryOpen}
       onClose={closeLibrary}
       className={styles.librarySheet}
+      top={top}
     >
       <TabBar
         tabs={tabs}
         activeTabId={activeTab.id}
         onTabChange={setActiveLibraryTab}
+        onClose={top === undefined ? undefined : closeLibrary}
       />
       <div className={styles.panel}>
         {activeTab.render()}

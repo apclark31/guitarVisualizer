@@ -20,13 +20,13 @@
 }
 
 .toggleButton {
-  composes: scopeBtn from '../controls/HarmonyChordPicker.module.css';
+  composes: scope from './HarmonyChordPanel.module.css';
   padding-inline: 4px;
   white-space: nowrap;
 }
 
 .toggleActive {
-  composes: scopeBtnActive from '../controls/HarmonyChordPicker.module.css';
+  composes: scopeActive from './HarmonyChordPanel.module.css';
 }
 
 .scales {

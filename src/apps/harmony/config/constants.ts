@@ -39,6 +39,8 @@ export const TIMELINE_DRAG = {
   EDGE_PULL: 0.75,
   /** Movement before a press becomes a drag, in px */
   THRESHOLD: 5,
+  /** A finger has to rest this long to pick a block up, in ms. Moving sooner scrolls */
+  TOUCH_HOLD_MS: 250,
   /** This close to a side, the timeline scrolls along. In px, and px per frame */
   SCROLL_ZONE: 36,
   SCROLL_SPEED: 5,

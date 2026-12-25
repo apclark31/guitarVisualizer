@@ -1,5 +1,6 @@
+import { EXAMPLE_SONGS } from '../src/apps/harmony/config/example-songs';
 import { previewImagePath } from '../src/shared/lib/link-preview';
-import { decodeNoteFromUrl } from '../src/shared/lib/url-notes';
+import { decodeNoteFromUrl, encodeNoteForUrl } from '../src/shared/lib/url-notes';
 
 export const config = { runtime: 'edge' };
 
@@ -48,7 +49,15 @@ function getScaleDisplayName(slug: string): string {
 function buildCanonicalUrl(pathname: string, params: URLSearchParams): string {
   const clean = new URLSearchParams(params);
   clean.delete('_app');
-  return `https://fretatlas.com${pathname}?${clean.toString()}`;
+  clean.delete('_song');
+  clean.delete('song');
+  const query = clean.toString();
+  return `https://fretatlas.com${pathname}${query ? `?${query}` : ''}`;
+}
+
+/** The song in /harmony/songs/<id>/, which vercel.json passes along */
+function findSong(params: URLSearchParams) {
+  return EXAMPLE_SONGS.find((song) => song.id === params.get('_song')) ?? null;
 }
 
 function buildMeta(params: URLSearchParams, pathname: string) {
@@ -73,6 +82,13 @@ function buildMeta(params: URLSearchParams, pathname: string) {
   }
 
   if (pathname.startsWith('/harmony')) {
+    const song = findSong(params);
+    if (song) {
+      return {
+        title: `${song.name} | Fret Atlas`,
+        description: `Hear ${song.name} on guitar, with its melody and chords on the fretboard. Play it, change it, and make it your own.`,
+      };
+    }
     const key = params.get('k');
     if (key) {
       const keyRoot = decodeNoteFromUrl(key.replace(/maj|min/i, ''));
@@ -119,7 +135,8 @@ export default async function handler(request: Request) {
     || url.pathname;
 
   const appPath = url.searchParams.get('_app');
-  const pathname = appPath ? `/${appPath}/` : forwardedPath;
+  const song = findSong(url.searchParams);
+  const pathname = song ? `/harmony/songs/${song.id}/` : appPath ? `/${appPath}/` : forwardedPath;
 
   const meta = buildMeta(url.searchParams, pathname);
 
@@ -130,7 +147,10 @@ export default async function handler(request: Request) {
   const htmlResponse = await fetch(new URL('/index.html', url.origin));
   let html = await htmlResponse.text();
 
-  const imageUrl = `https://fretatlas.com${previewImagePath(url.searchParams)}`;
+  // The picture shows a key, so a song without one in its link gets its own
+  const imageParams = new URLSearchParams(url.searchParams);
+  if (song && !imageParams.has('k')) imageParams.set('k', encodeNoteForUrl(song.key.root) + (song.key.type === 'major' ? 'maj' : 'min'));
+  const imageUrl = `https://fretatlas.com${previewImagePath(imageParams)}`;
 
   html = html.replace(
     /<title>[^<]*<\/title>/,

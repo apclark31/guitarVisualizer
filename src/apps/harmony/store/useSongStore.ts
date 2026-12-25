@@ -3,8 +3,8 @@
  *
  * A song has two lanes, melody and chords, and either can be empty. Holds the song, what is
  * selected in each lane, and which lanes are shown and heard. The neck and the timeline both
- * draw from here. Your own songs save themselves on every edit; the first edit to an example,
- * preset or shared song makes a copy that is yours.
+ * draw from here. Your own songs save themselves on every edit; the first edit to an example
+ * or shared song makes a copy that is yours.
  */
 
 import { create } from 'zustand';
@@ -13,14 +13,12 @@ import { useSharedStore } from '../../../shared/store';
 import type { GuitarStringState, KeyContext, StringIndex } from '../../../shared/types';
 import { getVoicingsForChord } from '../../chords/lib/chord-data';
 import type { ChordVoicing } from '../../chords/types';
-import { getExampleById } from '../config/example-songs';
-import { getPresetById } from '../config/presets';
 import { DEFAULT_NOTE_LENGTH, DEFAULT_TEMPO, MAX_TEMPO, MIN_TEMPO, TEMPO_STEP_MS, UNDO_LIMIT } from '../config/constants';
+import { getExampleById } from '../lib/build-song';
 import { changeKey, createId, insertNote } from '../lib/melody-edit';
 import type { MelodyEdit } from '../lib/melody-edit';
 import { changeChord, closeGap, getChordsEnd, insertChord } from '../lib/chord-edit';
 import type { ChordContent, ChordEdit } from '../lib/chord-edit';
-import { getChordsFromDegrees } from '../lib/song-link';
 import { getDefaultChordLength, getNoteSpots } from '../lib/song-timeline';
 import { getUniqueName, loadSavedSongs, storeSavedSongs } from '../lib/saved-songs';
 import type { ChordBlock, Lane, MelodyNote, NeckPosition, Song, TimeSignature } from '../types/song';
@@ -66,7 +64,7 @@ interface HistoryStep extends Selection {
 export interface SongState extends Selection {
   /** The open song, or null before anything has been started */
   song: Song | null;
-  /** An example, preset or shared song. The first edit makes a copy that is yours */
+  /** An example or shared song. The first edit makes a copy that is yours */
   isTemplate: boolean;
   lanes: Record<Lane, LaneState>;
   isPlaying: boolean;
@@ -86,8 +84,8 @@ export interface SongState extends Selection {
   /** False when the browser refused to save */
   canSave: boolean;
 
-  openExample: (exampleId: string) => void;
-  openPreset: (presetId: string, key: KeyContext) => void;
+  /** In its own key, unless another is given */
+  openExample: (exampleId: string, key?: KeyContext | null) => void;
   openShared: (song: Song) => void;
   startSong: (key: KeyContext, lane?: Lane, timeSignature?: TimeSignature) => void;
   openSaved: (songId: string) => void;
@@ -107,6 +105,8 @@ export interface SongState extends Selection {
   editChords: (edit: (chords: readonly ChordBlock[], selectedId: string, isPinned: boolean) => ChordEdit) => void;
   /** Put a chord in the slot, or leave a rest with null, and move the slot past it */
   fillChordSlot: (chord: ChordContent | null) => void;
+  /** Put a chord in the slot and select it, so the next choice replaces it */
+  placeChord: (chord: ChordContent) => void;
   /** Select an empty place for a chord. Without a time, after the last one */
   openChordSlot: (start?: number) => void;
   setChordSlotLength: (length: number) => void;
@@ -271,19 +271,9 @@ export const useSongStore = create<SongState>((set, get) => {
     savedSongs: saved.songs,
     canSave: true,
 
-    openExample: (exampleId) => {
-      const song = getExampleById(exampleId);
+    openExample: (exampleId, key) => {
+      const song = getExampleById(exampleId, key);
       if (song) openSong(song, true);
-    },
-
-    openPreset: (presetId, key) => {
-      const preset = getPresetById(presetId);
-      if (!preset) return;
-      const timeSignature = '4/4';
-      openSong({
-        id: preset.id, name: preset.name, key, timeSignature, tempo: DEFAULT_TEMPO, melody: [],
-        chords: getChordsFromDegrees(preset.degrees, key, getDefaultChordLength(timeSignature)),
-      }, true);
     },
 
     openShared: (song) => openSong(song, true, song.chords.length || song.melody.length ? undefined : 'chords'),
@@ -372,6 +362,14 @@ export const useSongStore = create<SongState>((set, get) => {
       // A gap that is now exactly full stays selected. Moving on would push the next chord aside
       const isFull = song.chords.some((c) => c.start === next.start);
       editContent({ chords }, isFull ? { selectedChordId: selectedId, chordSlot: null } : { selectedChordId: null, chordSlot: next });
+    },
+
+    placeChord: (chord) => {
+      const { chordSlot, fillChordSlot } = get();
+      if (!chordSlot) return;
+      fillChordSlot(chord);
+      const placed = get().song?.chords.find((c) => c.start === chordSlot.start);
+      if (placed) set({ selectedChordId: placed.id, chordSlot: null });
     },
 
     openChordSlot: (start) => {

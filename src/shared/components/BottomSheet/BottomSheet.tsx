@@ -13,12 +13,14 @@ interface BottomSheetProps {
   onClose: () => void;
   children: ReactNode;
   className?: string;
+  /** Where the sheet starts, in px from the top of the screen. What is above it stays in use */
+  top?: number;
 }
 
 /** Minimum drag distance (px) to trigger close */
 const CLOSE_THRESHOLD_RATIO = 0.25;
 
-export function BottomSheet({ isOpen, onClose, children, className }: BottomSheetProps) {
+export function BottomSheet({ isOpen, onClose, children, className, top }: BottomSheetProps) {
   const sheetRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef({ startY: 0, currentY: 0, isDragging: false });
 
@@ -84,14 +86,17 @@ export function BottomSheet({ isOpen, onClose, children, className }: BottomShee
 
   if (!isOpen) return null;
 
+  const isModal = top === undefined;
+
   return (
     <>
-      <div className={styles.backdrop} onClick={onClose} aria-hidden="true" />
+      {isModal && <div className={styles.backdrop} onClick={onClose} aria-hidden="true" />}
       <div
         ref={sheetRef}
         className={`${styles.sheet} ${className || ''}`}
+        style={isModal ? undefined : { top, height: 'auto', maxHeight: 'none' }}
         role="dialog"
-        aria-modal="true"
+        aria-modal={isModal}
       >
         <div
           className={styles.handleArea}

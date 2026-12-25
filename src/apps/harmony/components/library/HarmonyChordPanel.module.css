@@ -1,0 +1,248 @@
+.panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Which chords. The Scale tab uses the same toggle */
+.scopes {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+  padding: 6px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--outline);
+}
+
+.scope {
+  position: relative;
+  flex: 1;
+  padding: 6px 12px;
+  border: 1px solid var(--outline-ghost);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--on-surface-muted);
+  font-family: var(--font-ui);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+/* Tap area reaches 44px */
+.scope::after {
+  content: '';
+  position: absolute;
+  inset: -7px 0;
+}
+
+.scope:hover:not(:disabled) {
+  background: var(--surface-container);
+  color: var(--on-surface);
+}
+
+.scope:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.scope.scopeActive {
+  border-color: var(--primary);
+  background: var(--primary-bg);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+/* Charts */
+
+.cardArea {
+  flex: 1;
+  min-height: 0;
+  container-type: size;
+}
+
+.cards {
+  display: flex;
+  gap: 8px;
+  height: 100%;
+  padding: 8px 12px;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.cards::-webkit-scrollbar {
+  display: none;
+}
+
+/* Carousel cue: fade the edge that has more behind it */
+.fadeLeft {
+  mask-image: linear-gradient(90deg, transparent, #000 28px);
+}
+
+.fadeRight {
+  mask-image: linear-gradient(270deg, transparent, #000 36px);
+}
+
+.fadeLeft.fadeRight {
+  mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 36px), transparent);
+}
+
+.card {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  width: 104px;
+  min-height: 116px;
+  max-height: 140px;
+  padding: 5px 4px;
+  border: 2px solid var(--outline-ghost);
+  border-radius: var(--radius-lg);
+  background: var(--surface-container-high);
+  color: var(--on-surface);
+  font-family: var(--font-ui);
+  cursor: pointer;
+}
+
+.cardName {
+  white-space: nowrap;
+}
+
+.card b {
+  font-family: var(--font-display);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.card em {
+  font-size: 0.8125rem;
+  font-style: normal;
+  color: var(--on-surface-muted);
+}
+
+.chart {
+  flex: 1;
+  min-height: 0;
+  max-height: 80px;
+}
+
+.card small,
+.option small {
+  font-size: 0.75rem;
+  line-height: 1.3;
+  color: var(--on-surface-muted);
+}
+
+/* The melody note */
+.panel mark {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--on-surface);
+  color: var(--surface);
+  font-weight: 700;
+}
+
+.cardOn {
+  border-color: var(--primary);
+  background: var(--primary-bg);
+}
+
+/* Room for two rows, or a mouse, which can't swipe sideways */
+@container (min-height: 280px) {
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    align-content: start;
+    overflow: hidden auto;
+    mask-image: none;
+  }
+
+  .card {
+    width: auto;
+    height: 132px;
+  }
+}
+
+@media (hover: hover) {
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    align-content: start;
+    overflow: hidden auto;
+    mask-image: none;
+    scrollbar-width: thin;
+  }
+
+  .card {
+    width: auto;
+    height: 132px;
+  }
+
+  .card:hover:not(.cardOn) {
+    background: var(--surface-bright);
+  }
+}
+
+/* All chords */
+
+.columns {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 72px 116px minmax(0, 1fr);
+  min-height: 0;
+}
+
+.column {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-right: 1px solid var(--outline);
+}
+
+.column:last-child {
+  border-right: none;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: none;
+  background: none;
+  color: var(--on-surface);
+  font-family: var(--font-ui);
+  font-size: 0.875rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.option small {
+  text-align: right;
+}
+
+.option:hover:not(:disabled) {
+  background: var(--surface-container-high);
+}
+
+.option:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.option.optionOn {
+  background: var(--primary-bg);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scope {
+    transition: none;
+  }
+}

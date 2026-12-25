@@ -12,6 +12,7 @@ import { Note } from '@tonaljs/tonal';
 import { Fretboard } from '../../shared/components/Fretboard';
 import { LibrarySheet, LibrarySheetProvider } from '../../shared/components/LibrarySheet';
 import { PositionNav } from '../../shared/components/PositionNav/PositionNav';
+import { decodeKeyFromUrl } from '../chords/config/constants';
 import { FRET_COUNT } from '../../shared/config/constants';
 import { COLORS, getIntervalColor } from '../../shared/config/theme';
 import { useIsMobile } from '../../shared/hooks/useIsMobile';
@@ -28,23 +29,23 @@ import { LaneTabs } from './components/song/LaneTabs';
 import { SongSheet } from './components/song/SongSheet';
 import { SongTimeline } from './components/song/SongTimeline';
 import type { SongTimelineHandle, SongViewProps } from './components/song/SongRow';
+import { useSheetTop } from './hooks/useSheetTop';
 import { useChordLane } from './hooks/useChordLane';
 import { useHarmonyAudioEngine } from './hooks/useHarmonyAudioEngine';
 import { useMelodyLane } from './hooks/useMelodyLane';
 import { useSongPlayer } from './hooks/useSongPlayer';
-import { getChordName } from './lib/chord-labels';
+import { getExampleById, getExamplePath, getLinkedSongId, getSharePath, HARMONY_PATH, SONGS_PATH } from './lib/build-song';
 import { getChordsEnd } from './lib/chord-edit';
 import { getKeyChromas } from './lib/melody-edit';
 import { getNoteName } from './lib/note-names';
 import { getScaleOverlay, resolveOverlayScale } from './lib/scale-overlay';
-import { decodeSong, encodeSong } from './lib/song-link';
+import { decodeSong } from './lib/song-link';
 import { getDefaultChordLength } from './lib/song-timeline';
 import { useHarmonyStore } from './store/useHarmonyStore';
 import { useSongStore } from './store/useSongStore';
 import type { Lane } from './types/song';
 import styles from './HarmonyContent.module.css';
 
-const HARMONY_PATH = '/harmony/';
 const EMPTY_NECK: GuitarStringState = { 0: null, 1: null, 2: null, 3: null, 4: null, 5: null };
 const KEY_NOTE_COLOR = '#857e7a';
 const COPIED_MS = 2000;
@@ -56,11 +57,12 @@ export function HarmonyContent() {
   const isMobile = useIsMobile();
   const timelineRef = useRef<SongTimelineHandle>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
+  const neckRef = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);
   /** The lane to start with, while a key is being chosen */
   const [firstLane, setFirstLane] = useState<Lane>('chords');
 
-  const { tuning, keyContext, setKeyContext, setTuning, openLibrary } = useSharedStore();
+  const { tuning, keyContext, setKeyContext, setTuning, openLibrary, isLibraryOpen } = useSharedStore();
   const hasSong = useSongStore((state) => state.song !== null);
   // Without a song, the neck holds the start choice
   const isNeckHidden = useSharedStore((state) => state.isNeckHidden) && hasSong;
@@ -68,9 +70,12 @@ export function HarmonyContent() {
   const {
     song, isTemplate, lanes, focus, selectedNoteId, slot, selectedChordId, chordSlot, isPlaying, isEditorOpen, candidate,
     openCount, undoStack, redoStack, canSave,
-    openShared, startSong, openLane, toggleLaneShown, toggleLaneMuted, clearLane, setEditorOpen,
+    openShared, openExample, startSong, openLane, toggleLaneShown, toggleLaneMuted, clearLane, setEditorOpen,
     setTempo, setTimeSignature, setKey, undo, redo,
   } = useSongStore();
+
+  const sheetTop = useSheetTop(neckRef, isLibraryOpen);
+  const linkedSongId = getLinkedSongId(pathname);
 
   const audio = useHarmonyAudioEngine();
   const { isLoaded, playNote, playNotes } = audio;
@@ -88,10 +93,29 @@ export function HarmonyContent() {
     if (shared) openShared(shared);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Once a shared song is changed it is yours, so reloading should open your copy
+  // Open the song that lives at this address, unless it is open already
   useEffect(() => {
-    if (song && !isTemplate && search) navigate(HARMONY_PATH, { replace: true });
-  }, [song, isTemplate, search, navigate]);
+    if (!linkedSongId) return;
+    const key = decodeKeyFromUrl(new URLSearchParams(search).get('k') ?? '');
+    const open = useSongStore.getState();
+    const wanted = key ?? getExampleById(linkedSongId)?.key;
+    const isOpen = open.isTemplate && open.song?.id === linkedSongId &&
+      open.song.key.root === wanted?.root && open.song.key.type === wanted?.type;
+    if (!isOpen) openExample(linkedSongId, key);
+  }, [linkedSongId, search, openExample]);
+
+  // The address follows the song. Once one is changed it is yours, so reloading should open your copy
+  useEffect(() => {
+    // Read here, as the effects above may just have opened another one
+    const { song: openSong, isTemplate: isUnchanged } = useSongStore.getState();
+    if (linkedSongId && !getExampleById(linkedSongId)) return;
+    if (openSong && isUnchanged && getExampleById(openSong.id)) {
+      const path = getExamplePath(openSong.id, openSong.key);
+      if (path !== pathname + search) navigate(path, { replace: true });
+    } else if (linkedSongId || (openSong && !isUnchanged && search)) {
+      navigate(HARMONY_PATH, { replace: true });
+    }
+  }, [song, isTemplate, linkedSongId, pathname, search, navigate]);
 
   // Harmony has one key: opening a song brings its key along
   const songRoot = song?.key.root;
@@ -165,7 +189,7 @@ export function HarmonyContent() {
 
   const handleShare = useCallback(() => {
     if (!song) return;
-    const url = `${window.location.origin}${HARMONY_PATH}?${encodeSong(song).toString()}`;
+    const url = `${window.location.origin}${getSharePath(song)}`;
     warmLinkPreview(url);
     navigator.clipboard.writeText(url);
     setCopied(true);
@@ -178,20 +202,20 @@ export function HarmonyContent() {
   };
 
   const harmonyTabs = useHarmonyLibraryTabs({
-    chordActionLabel: chord ? `Change ${getChordName(chord.root, chord.quality)}` : 'Add chord',
-    onChooseChord: (root, quality) => {
+    onChooseChord: (content) => {
       if (!song) startSong(keyContext ?? { root: 'C', type: 'major' }, 'chords');
       openLane('chords');
-      chordLane.choose(root, quality);
+      chordLane.choose(content, true);
     },
-    playNotes,
     onSelectKey: handleSelectKey,
     canClearKey: song === null,
     onSelectTuning: setTuning,
   });
 
-  // Links from when Harmony had two views
-  if (pathname !== HARMONY_PATH && pathname !== HARMONY_PATH.slice(0, -1)) return <Navigate to={HARMONY_PATH} replace />;
+  // A song that doesn't exist, and links from when Harmony had two views
+  if (linkedSongId) {
+    if (!getExampleById(linkedSongId)) return <Navigate to={SONGS_PATH} replace />;
+  } else if (pathname !== HARMONY_PATH && pathname !== HARMONY_PATH.slice(0, -1)) return <Navigate to={HARMONY_PATH} replace />;
 
   const isEmpty = !song || (song.melody.length === 0 && song.chords.length === 0);
   const editorProps = focus === 'melody' ? melodyLane.getEditor() : chordLane.getEditor();
@@ -269,7 +293,7 @@ export function HarmonyContent() {
         )}
       </div>
 
-      <div className={styles.fretboardSection}>
+      <div className={styles.fretboardSection} ref={neckRef}>
         {!song && (
           <div className={styles.fretboardOverlay}>
             <p className={styles.fretboardOverlayText}>How do you want to start?</p>
@@ -319,6 +343,18 @@ export function HarmonyContent() {
         prevDisabled={choices < 2}
         nextDisabled={choices < 2}
         inactive={choices === 0}
+        action={isMobile && editorProps && (
+          <button
+            className={styles.deleteBtn}
+            aria-label={focus === 'melody' ? 'Delete note' : 'Delete chord'}
+            disabled={!editorProps.canDelete || isPlaying}
+            onClick={editorProps.onDelete}
+          >
+            <svg viewBox="0 0 22 28" width="20" height="24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 8h14M8 8V5h6v3M6 8l1 15h8l1-15" />
+            </svg>
+          </button>
+        )}
       />
 
       {song && (
@@ -347,7 +383,7 @@ export function HarmonyContent() {
       )}
 
       <LibrarySheetProvider playNote={playNote} isAudioLoaded={isLoaded}>
-        <LibrarySheet tabs={harmonyTabs} />
+        <LibrarySheet tabs={harmonyTabs} top={sheetTop} />
       </LibrarySheetProvider>
     </div>
   );

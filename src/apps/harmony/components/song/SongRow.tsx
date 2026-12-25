@@ -109,7 +109,7 @@ export function SongRow({
   const renderHandle = (lane: Lane, id: string) => isHeld(lane, id) && !isPlaying && (
     <i
       className={styles.handle}
-      onPointerDown={(e) => startDrag(e, lane, id, 'stretch', true)}
+      onPointerDown={(e) => startDrag(e, lane, id, 'stretch')}
       onClick={tapThrough}
     />
   );
@@ -159,7 +159,7 @@ export function SongRow({
             style={place(start, note.length)}
             aria-label={`${name ?? 'Rest'}${isTied ? ', tied' : ''}, bar ${Math.floor(start / barLength) + 1}`}
             aria-pressed={note.id === selectedNoteId}
-            onPointerDown={(e) => startDrag(e, 'melody', note.id, 'move', isHeld('melody', note.id))}
+            onPointerDown={(e) => startDrag(e, 'melody', note.id, 'move')}
             onClick={() => onSelectNote(note.id)}
           >
             <span>
@@ -204,7 +204,7 @@ export function SongRow({
             style={place(chord.start, chord.length)}
             aria-label={`${name}${isTied ? ', tied' : ''}, bar ${Math.floor(chord.start / barLength) + 1}`}
             aria-pressed={chord.id === selectedChordId}
-            onPointerDown={(e) => startDrag(e, 'chords', chord.id, 'move', isHeld('chords', chord.id))}
+            onPointerDown={(e) => startDrag(e, 'chords', chord.id, 'move')}
             onClick={() => onSelectChord(chord.id)}
           >
             {isSingle ? (
