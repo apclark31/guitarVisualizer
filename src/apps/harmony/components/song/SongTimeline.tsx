@@ -13,14 +13,17 @@ import { useShownSong } from '../../hooks/useShownSong';
 import { getBarLength } from '../../lib/song-timeline';
 import { SongRow } from './SongRow';
 import type { SongTimelineHandle, SongViewProps } from './SongRow';
+import { TAB_NUMBER_OFFSET, TAB_PAD, TabRow, TabStringNames } from './TabRow';
+import type { TabOptions } from './TabRow';
 import styles from './SongTimeline.module.css';
 
-/** Keep the playhead this far into the view (0 = left edge, 1 = right edge) */
-const FOLLOW_START = 0.15;
-const FOLLOW_END = 0.8;
+/** While playing, the song slides past this place in the view (0 = left edge, 1 = right edge) */
+const PLAYHEAD_PLACE = 0.3;
 
 /** Keep a selected note clear of the faded edges, in px */
 const EDGE_ROOM = 30;
+/** This close to an end counts as being there, in px */
+const EDGE_CLOSE = 4;
 
 /** How far an arrow moves, as a share of what is in view */
 const PAGE = 0.8;
@@ -30,21 +33,34 @@ const WHEEL_LINE = 16;
 interface SongTimelineProps extends SongViewProps {
   /** Takes the neck's place too */
   isTall?: boolean;
+  /** Draw the song as tablature instead of blocks. Needs isTall */
+  tab?: TabOptions;
   ref?: Ref<SongTimelineHandle>;
 }
 
-export function SongTimeline({ ref, isTall = false, ...props }: SongTimelineProps) {
+export function SongTimeline({ ref, isTall = false, tab, ...props }: SongTimelineProps) {
   const { song: openSong, isPlaying, openCount, onDrag } = props;
   const scrollRef = useRef<HTMLDivElement>(null);
   const playheadRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
-  const [scroll, setScroll] = useState({ left: 0, visible: 1 });
+  const progressRef = useRef<HTMLDivElement>(null);
+  /** Which sides have more song. The rest of the scroll position skips React, as it changes every frame */
+  const [more, setMore] = useState({ before: false, after: false });
+  const offset = tab ? TAB_PAD : 0;
+  const playheadOffset = tab ? TAB_PAD + TAB_NUMBER_OFFSET : 0;
 
   const updateScroll = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
-    setScroll({ left: el.scrollLeft / el.scrollWidth, visible: el.clientWidth / el.scrollWidth });
-  }, [scrollRef]);
+    const end = el.scrollWidth - el.clientWidth;
+    const before = end > 1 && el.scrollLeft > EDGE_CLOSE;
+    const after = end > 1 && el.scrollLeft < end - EDGE_CLOSE;
+    setMore((was) => (was.before === before && was.after === after ? was : { before, after }));
+    const bar = progressRef.current;
+    if (!bar) return;
+    bar.style.left = `${(el.scrollLeft / el.scrollWidth) * 100}%`;
+    bar.style.width = `${(el.clientWidth / el.scrollWidth) * 100}%`;
+  }, []);
 
   const { drag, frozen, preview, start: startDrag, startPan, swallowClick } = useBlockDrag({
     song: openSong,
@@ -73,26 +89,26 @@ export function SongTimeline({ ref, isTall = false, ...props }: SongTimelineProp
   // New song: back to the start
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollLeft = 0;
-    updateScroll();
-  }, [openCount, updateScroll]);
+  }, [openCount]);
 
-  useEffect(updateScroll, [songLength, updateScroll]);
+  // The song or the screen got wider or narrower
+  useEffect(() => {
+    const observer = new ResizeObserver(updateScroll);
+    if (scrollRef.current) observer.observe(scrollRef.current);
+    if (gridRef.current) observer.observe(gridRef.current);
+    return () => observer.disconnect();
+  }, [updateScroll]);
 
   // Keep the selected note or chord in view while editing
   useEffect(() => {
     const el = scrollRef.current;
     if (!el || isPlaying || isDragging || selectedStart === undefined || selectedEnd === undefined) return;
-    const left = selectedStart * TIMELINE_STEP_WIDTH;
-    const right = selectedEnd * TIMELINE_STEP_WIDTH;
+    const left = offset + selectedStart * TIMELINE_STEP_WIDTH;
+    const right = offset + selectedEnd * TIMELINE_STEP_WIDTH;
     if (left < el.scrollLeft + EDGE_ROOM || right > el.scrollLeft + el.clientWidth - EDGE_ROOM) {
       el.scrollTo({ left: left - el.clientWidth / 2, behavior: 'smooth' });
     }
-  }, [selectedStart, selectedEnd, isPlaying, isDragging]);
-
-  useEffect(() => {
-    window.addEventListener('resize', updateScroll);
-    return () => window.removeEventListener('resize', updateScroll);
-  }, [updateScroll]);
+  }, [selectedStart, selectedEnd, isPlaying, isDragging, offset]);
 
   useImperativeHandle(ref, () => ({
     setPosition: (position) => {
@@ -101,14 +117,12 @@ export function SongTimeline({ ref, isTall = false, ...props }: SongTimelineProp
       if (!playhead || !el) return;
       playhead.hidden = position === null;
       if (position === null) return;
-      const x = position * TIMELINE_STEP_WIDTH;
+      const x = playheadOffset + position * TIMELINE_STEP_WIDTH;
       playhead.style.transform = `translateX(${x}px)`;
-      const visibleX = x - el.scrollLeft;
-      if (visibleX < 0 || visibleX > el.clientWidth * FOLLOW_END) {
-        el.scrollLeft = x - el.clientWidth * FOLLOW_START;
-      }
+      // What comes next stays in the same place. Near the ends the playhead moves instead
+      el.scrollLeft = x - el.clientWidth * PLAYHEAD_PLACE;
     },
-  }), []);
+  }), [playheadOffset]);
 
   // Up and down on the wheel goes along the song. At either end the page scrolls as usual
   useEffect(() => {
@@ -131,15 +145,15 @@ export function SongTimeline({ ref, isTall = false, ...props }: SongTimelineProp
     el?.scrollBy({ left: direction * el.clientWidth * PAGE, behavior: 'smooth' });
   };
 
-  const canScroll = scroll.visible < 0.999;
-  const fadeLeft = canScroll && scroll.left > 0.005;
-  const fadeRight = canScroll && scroll.left + scroll.visible < 0.995;
+  const { before: fadeLeft, after: fadeRight } = more;
+  const canScroll = fadeLeft || fadeRight;
 
   return (
     <div className={`${styles.timeline} ${shown.isSingle ? styles.single : ''} ${isTall ? styles.tall : ''}`}>
+      {tab && <TabStringNames shown={shown} tab={tab} />}
       <div
         ref={scrollRef}
-        className={`${styles.scroller} ${canScroll ? styles.canScroll : ''} ${fadeLeft ? styles.fadeLeft : ''} ${fadeRight ? styles.fadeRight : ''}`}
+        className={`${styles.scroller} ${canScroll ? styles.canScroll : ''} ${fadeLeft && !tab ? styles.fadeLeft : ''} ${fadeRight ? styles.fadeRight : ''}`}
         onScroll={updateScroll}
         onPointerDown={startPan}
         onClickCapture={swallowClick}
@@ -147,9 +161,11 @@ export function SongTimeline({ ref, isTall = false, ...props }: SongTimelineProp
         <div
           ref={gridRef}
           className={`${styles.grid} ${isDragging ? styles.dragging : ''}`}
-          style={{ width: songLength * TIMELINE_STEP_WIDTH, ...(frozen ? { marginLeft: frozen.left } : {}) }}
+          style={{ width: offset + songLength * TIMELINE_STEP_WIDTH, ...(frozen ? { marginLeft: frozen.left } : {}) }}
         >
-          <SongRow {...props} shown={shown} length={songLength} drag={drag} startDrag={startDrag} />
+          {tab
+            ? <TabRow {...props} shown={shown} length={songLength} tab={tab} />
+            : <SongRow {...props} shown={shown} length={songLength} drag={drag} startDrag={startDrag} />}
           <div ref={playheadRef} className={styles.playhead} hidden />
         </div>
       </div>
@@ -165,11 +181,9 @@ export function SongTimeline({ ref, isTall = false, ...props }: SongTimelineProp
           </svg>
         </button>
       ))}
-      {canScroll && (
-        <div className={styles.progress} aria-hidden="true">
-          <div style={{ left: `${scroll.left * 100}%`, width: `${scroll.visible * 100}%` }} />
-        </div>
-      )}
+      <div className={styles.progress} hidden={!canScroll} aria-hidden="true">
+        <div ref={progressRef} />
+      </div>
     </div>
   );
 }

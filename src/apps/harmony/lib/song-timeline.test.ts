@@ -1,13 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { FRET_COUNT, STANDARD_TUNING } from '../../../shared/config/constants';
-import type { GuitarStringState } from '../../../shared/types';
 import type { ChordBlock, MelodyNote } from '../types/song';
 import {
   getBarLength,
   getBeatLength,
   getChordAt,
   getNoteAt,
-  getNotePosition,
   getSecondsPerSixteenth,
   getSongEvents,
   getSongLength,
@@ -18,7 +15,6 @@ const note = (id: string, midi: number | null, length: number, isTied = false): 
 const chord = (id: string, start: number, length: number, root = 'C', isTied = false): ChordBlock => ({
   id, start, length, root, quality: 'Major', voicingIndex: 0, isTied,
 });
-const EMPTY: GuitarStringState = { 0: null, 1: null, 2: null, 3: null, 4: null, 5: null };
 
 describe('time signatures', () => {
   it.each([['4/4', 16, 4], ['3/4', 12, 4], ['6/8', 12, 2], ['3/8', 6, 2]] as const)('%s', (signature, bar, beat) => {
@@ -93,21 +89,5 @@ describe('finding what is at a time', () => {
   it('is null in a gap between chords', () => {
     expect(getChordAt(chords, 0)).toBeNull();
     expect(getChordAt(chords, 4)?.id).toBe('c');
-  });
-});
-
-describe('getNotePosition', () => {
-  it('uses the chord shape when the note is in it', () => {
-    const cMajor: GuitarStringState = { ...EMPTY, 1: 3, 2: 2, 3: 0, 4: 1, 5: 0 };
-    expect(getNotePosition(60, STANDARD_TUNING, cMajor, FRET_COUNT)).toEqual({ stringIndex: 4, fret: 1 });
-  });
-
-  it('otherwise stays close to the chord', () => {
-    const highChord: GuitarStringState = { ...EMPTY, 2: 10, 3: 9, 4: 8, 5: 8 };
-    expect(getNotePosition(69, STANDARD_TUNING, highChord, FRET_COUNT)).toEqual({ stringIndex: 4, fret: 10 });
-  });
-
-  it('is null for notes the guitar cannot play', () => {
-    expect(getNotePosition(30, STANDARD_TUNING, EMPTY, FRET_COUNT)).toBeNull();
   });
 });

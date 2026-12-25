@@ -7,8 +7,8 @@
  * a shorter one leaves a gap. Without a melody, later chords move along.
  */
 
-import type { ChordBlock } from '../types/song';
-import { isChordTied } from './song-timeline';
+import type { ChordBlock, Song } from '../types/song';
+import { getDefaultChordLength, isChordTied } from './song-timeline';
 import { createId } from './melody-edit';
 
 /** What a chord is, apart from where it sits */
@@ -45,6 +45,13 @@ const shiftFrom = (chords: readonly ChordBlock[], from: number, by: number) =>
 
 export function getChordsEnd(chords: readonly ChordBlock[]): number {
   return Math.max(0, ...chords.map(endOf));
+}
+
+/** Where a chord goes when an empty place is tapped: on that beat, or right after the chord before */
+export function getFreePlace({ chords, timeSignature }: Pick<Song, 'chords' | 'timeSignature'>, time: number): number {
+  const beat = getDefaultChordLength(timeSignature);
+  const before = chords.filter((c) => c.start <= time).at(-1);
+  return Math.max(before ? endOf(before) : 0, Math.floor(time / beat) * beat);
 }
 
 /** Put a new chord at this time. Without a melody, later chords make room for it */

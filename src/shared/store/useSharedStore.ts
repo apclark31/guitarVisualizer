@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { PlaybackMode, Instrument, KeyContext, Handedness, NeckView } from '../types';
+import type { PlaybackMode, Instrument, KeyContext, Handedness, NeckView, SongView, TabRhythmStyle, TabTracks } from '../types';
 import { decodeTuningFromUrl, encodeTuningForUrl, STANDARD_TUNING } from '../config/constants';
 
 const HANDEDNESS_STORAGE_KEY = 'fret-atlas-handedness';
@@ -22,6 +22,29 @@ function getInitialNeckHidden(): boolean {
   } catch {
     // localStorage not available
     return false;
+  }
+}
+
+const SONG_VIEW_STORAGE_KEY = 'fret-atlas-song-view';
+const TAB_TRACKS_STORAGE_KEY = 'fret-atlas-tab-tracks';
+const TAB_RHYTHM_STORAGE_KEY = 'fret-atlas-tab-rhythm';
+
+/** A remembered choice, or the first option */
+function loadChoice<T extends string>(key: string, options: readonly [T, ...T[]]): T {
+  try {
+    const stored = localStorage.getItem(key);
+    return options.find((option) => option === stored) ?? options[0];
+  } catch {
+    // localStorage not available
+    return options[0];
+  }
+}
+
+function storeChoice(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // localStorage not available
   }
 }
 
@@ -75,6 +98,14 @@ export interface SharedState {
   // Harmony can show the whole song in the neck's place (persisted)
   isNeckHidden: boolean;
   setNeckHidden: (isHidden: boolean) => void;
+
+  // What is shown there, and how the tablature looks (persisted)
+  songView: SongView;
+  setSongView: (view: SongView) => void;
+  tabTracks: TabTracks;
+  setTabTracks: (tracks: TabTracks) => void;
+  tabRhythm: TabRhythmStyle;
+  setTabRhythm: (rhythm: TabRhythmStyle) => void;
 
   // Tuning Actions
   /** Change the tuning and remember it for next time */
@@ -139,6 +170,22 @@ export const useSharedStore = create<SharedState>((set) => ({
     } catch {
       // localStorage not available
     }
+  },
+
+  songView: loadChoice(SONG_VIEW_STORAGE_KEY, ['blocks', 'tab']),
+  setSongView: (songView: SongView) => {
+    set({ songView });
+    storeChoice(SONG_VIEW_STORAGE_KEY, songView);
+  },
+  tabTracks: loadChoice(TAB_TRACKS_STORAGE_KEY, ['two', 'one']),
+  setTabTracks: (tabTracks: TabTracks) => {
+    set({ tabTracks });
+    storeChoice(TAB_TRACKS_STORAGE_KEY, tabTracks);
+  },
+  tabRhythm: loadChoice(TAB_RHYTHM_STORAGE_KEY, ['stems', 'lines']),
+  setTabRhythm: (tabRhythm: TabRhythmStyle) => {
+    set({ tabRhythm });
+    storeChoice(TAB_RHYTHM_STORAGE_KEY, tabRhythm);
   },
 
   neckView: getInitialNeckView(),

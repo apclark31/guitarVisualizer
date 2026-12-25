@@ -2,7 +2,7 @@ import { Note } from '@tonaljs/tonal';
 import { describe, expect, it } from 'vitest';
 import { FRET_COUNT, STANDARD_TUNING } from '../../../shared/config/constants';
 import { buildSong, getExampleById, getExamplePath, getSharePath } from '../lib/build-song';
-import { getBarLength, getNotePosition, getSongLength, getTimedMelody } from '../lib/song-timeline';
+import { getBarLength, getNoteSpots, getSongLength, getTimedMelody } from '../lib/song-timeline';
 import { getChordFrets, getChordVoicings } from '../store/useSongStore';
 import sitemap from '../../../../public/sitemap.xml?raw';
 import { EXAMPLE_SONGS } from './example-songs';
@@ -24,7 +24,7 @@ describe.each(EXAMPLE_SONGS.map((example) => ({ name: example.name, example })))
   it('only uses notes the guitar can play', () => {
     for (const { midi } of song.melody) {
       expect(midi).not.toBeUndefined();
-      if (midi !== null) expect(getNotePosition(midi, STANDARD_TUNING, getChordFrets(null, STANDARD_TUNING), FRET_COUNT)).not.toBeNull();
+      if (midi !== null) expect(getNoteSpots(midi, STANDARD_TUNING, FRET_COUNT)).not.toEqual([]);
     }
   });
 
@@ -75,7 +75,7 @@ describe.each(PROGRESSIONS.map((example) => ({ name: example.name, example })))(
   it.each(['C', 'F#', 'Bb'])('can be played in %s', (root) => {
     const song = getExampleById(example.id, { root, type: example.key.type })!;
     for (const { midi } of song.melody) {
-      if (midi !== null) expect(getNotePosition(midi, STANDARD_TUNING, getChordFrets(null, STANDARD_TUNING), FRET_COUNT)).not.toBeNull();
+      if (midi !== null) expect(getNoteSpots(midi, STANDARD_TUNING, FRET_COUNT)).not.toEqual([]);
     }
   });
 });

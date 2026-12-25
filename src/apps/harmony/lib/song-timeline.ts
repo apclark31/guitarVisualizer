@@ -5,7 +5,7 @@
  */
 
 import { Note } from '@tonaljs/tonal';
-import type { GuitarStringState, StringIndex } from '../../../shared/types';
+import type { StringIndex } from '../../../shared/types';
 import type { ChordBlock, MelodyNote, NeckPosition, Song, TimeSignature } from '../types/song';
 
 const SIXTEENTHS_PER_WHOLE = 16;
@@ -108,31 +108,4 @@ export function getNoteSpots(midi: number, tuning: readonly string[], maxFret: n
     .map((open, i) => ({ stringIndex: i as StringIndex, fret: midi - (Note.midi(open) ?? Infinity) }))
     .filter(({ fret }) => fret >= 0 && fret <= maxFret)
     .sort((a, b) => a.fret - b.fret);
-}
-
-/**
- * Where to show a melody note on the neck: where it was put, or inside the chord shape when it is
- * already there, otherwise the closest spot to it (or to the nut without one).
- */
-export function getNotePosition(
-  midi: number,
-  tuning: readonly string[],
-  chord: GuitarStringState,
-  maxFret: number,
-  chosen?: NeckPosition
-): NeckPosition | null {
-  const spots = getNoteSpots(midi, tuning, maxFret);
-  if (spots.length === 0) return null;
-
-  const kept = spots.find((s) => s.stringIndex === chosen?.stringIndex && s.fret === chosen.fret);
-  if (kept) return kept;
-
-  const inChord = spots.find(({ stringIndex, fret }) => chord[stringIndex] === fret);
-  if (inChord) return inChord;
-
-  const fretted = Object.values(chord).filter((f): f is number => f !== null && f > 0);
-  const center = fretted.length ? fretted.reduce((a, b) => a + b, 0) / fretted.length : 0;
-  return spots.reduce((best, spot) =>
-    Math.abs(spot.fret - center) < Math.abs(best.fret - center) ? spot : best
-  );
 }

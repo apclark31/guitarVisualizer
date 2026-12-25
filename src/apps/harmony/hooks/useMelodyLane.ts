@@ -6,7 +6,7 @@ import { useCallback, useMemo, useRef } from 'react';
 import { Note } from '@tonaljs/tonal';
 import { FRET_COUNT } from '../../../shared/config/constants';
 import { useSharedStore } from '../../../shared/store';
-import type { GuitarStringState, StringIndex } from '../../../shared/types';
+import type { StringIndex } from '../../../shared/types';
 import type { LaneEditorProps } from '../components/song/LaneEditor';
 import { DOUBLE_TAP_MS } from '../config/constants';
 import { applyDrag } from '../lib/block-drag';
@@ -15,27 +15,27 @@ import {
   deleteNote, getKeyChromas, getTieIndex, makeRest, repeatNote, setLength, setPitch, stepPitch, toggleTie,
 } from '../lib/melody-edit';
 import type { MelodyEdit } from '../lib/melody-edit';
+import { getMelodyPositions } from '../lib/melody-positions';
 import { getNoteName } from '../lib/note-names';
 import { getPlaceLabel } from '../lib/place-label';
-import { getChordAt, getNotePosition, getNoteSpots, getTimedMelody } from '../lib/song-timeline';
+import { getChordAt, getNoteSpots, getTimedMelody } from '../lib/song-timeline';
 import { useSongStore } from '../store/useSongStore';
 import type { MelodyNote, NeckPosition } from '../types/song';
 
 const OCTAVE = 12;
 /** Where a melody starts when there is no note to stay close to: E4, the open high string */
 const FIRST_NOTE = 64;
+const NO_NOTES: MelodyNote[] = [];
 
 const isSamePlace = (a: NeckPosition | null, b: NeckPosition | null) =>
   a?.stringIndex === b?.stringIndex && a?.fret === b?.fret;
 
 interface UseMelodyLaneOptions {
-  /** Frets of the selected chord, which the melody note is shown near */
-  chordFrets: GuitarStringState;
   playNote: (note: string) => Promise<void>;
   stop: () => void;
 }
 
-export function useMelodyLane({ chordFrets, playNote, stop }: UseMelodyLaneOptions) {
+export function useMelodyLane({ playNote, stop }: UseMelodyLaneOptions) {
   const tuning = useSharedStore((state) => state.tuning);
   const isNeckHidden = useSharedStore((state) => state.isNeckHidden);
   const song = useSongStore((state) => state.song);
@@ -45,15 +45,15 @@ export function useMelodyLane({ chordFrets, playNote, stop }: UseMelodyLaneOptio
   const { select, setFocus, setCandidate, editMelody, fillSlot, openSlot, setSlotLength, openChordSlot } = useSongStore.getState();
   const lastTapRef = useRef<(NeckPosition & { time: number }) | null>(null);
 
-  const melody = song?.melody ?? [];
+  const melody = song?.melody ?? NO_NOTES;
   const selectedIndex = melody.findIndex((n) => n.id === selectedNoteId);
   const selectedNote = melody[selectedIndex] ?? null;
   const midi = selectedNote?.midi ?? null;
-  const chosenPosition = selectedNote?.position;
-  const position = useMemo(
-    () => (midi === null ? null : getNotePosition(midi, tuning, chordFrets, FRET_COUNT, chosenPosition)),
-    [midi, tuning, chordFrets, chosenPosition]
+  const positions = useMemo(
+    () => getMelodyPositions(melody, tuning, FRET_COUNT),
+    [melody, tuning]
   );
+  const position = (selectedNoteId && positions.get(selectedNoteId)) || null;
   const isPlayable = useCallback((pitch: number) => getNoteSpots(pitch, tuning, FRET_COUNT).length > 0, [tuning]);
 
   const hear = (pitch: number | null) => {
@@ -214,5 +214,5 @@ export function useMelodyLane({ chordFrets, playNote, stop }: UseMelodyLaneOptio
     };
   };
 
-  return { midi, position, spots, spotIndex, movePosition, selectNote, selectSlot, drop, tapFret, getEditor };
+  return { midi, position, positions, spots, spotIndex, movePosition, selectNote, selectSlot, drop, tapFret, getEditor };
 }

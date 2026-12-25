@@ -56,6 +56,7 @@ export function SettingsDrawer({ isOpen, onClose }: SettingsDrawerProps) {
   const isMobile = useIsMobile();
   const isNeckHidden = useSharedStore((state) => state.isNeckHidden);
   const setNeckHidden = useSharedStore((state) => state.setNeckHidden);
+  const { songView, setSongView, tabTracks, setTabTracks, tabRhythm, setTabRhythm } = useSharedStore();
   // Only Harmony has something to show in the neck's place
   const canHideNeck = useLocation().pathname.startsWith('/harmony');
 
@@ -103,6 +104,41 @@ export function SettingsDrawer({ isOpen, onClose }: SettingsDrawerProps) {
               if (view !== 'hidden') setNeckView(view);
             }}
           />
+          {canHideNeck && isNeckHidden && (
+            <Setting
+              label="In the neck's place"
+              value={songView}
+              options={[
+                { value: 'blocks', label: 'Blocks' },
+                { value: 'tab', label: 'Tab' },
+              ]}
+              onChange={setSongView}
+            />
+          )}
+          {canHideNeck && isNeckHidden && songView === 'tab' && (
+            <>
+              <Setting
+                label="Tab tracks"
+                hint={tabTracks === 'one' ? 'Melody notes are the white tags.' : 'Melody above, chords below.'}
+                value={tabTracks}
+                options={[
+                  { value: 'two', label: 'Two tracks' },
+                  { value: 'one', label: 'One staff' },
+                ]}
+                onChange={setTabTracks}
+              />
+              <Setting
+                label="Tab rhythm"
+                hint={tabRhythm === 'lines' ? 'Lines show how long a note rings.' : 'Stems and beams, as in printed tab.'}
+                value={tabRhythm}
+                options={[
+                  { value: 'stems', label: 'Stems' },
+                  { value: 'lines', label: 'Length lines' },
+                ]}
+                onChange={setTabRhythm}
+              />
+            </>
+          )}
           <Setting
             label="Playing hand"
             value={handedness}

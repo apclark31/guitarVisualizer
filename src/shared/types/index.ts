@@ -55,6 +55,13 @@ export interface MelodyTag {
   keepsView?: boolean;
 }
 
+/** What Harmony shows in the neck's place */
+export type SongView = 'blocks' | 'tab';
+/** Melody and chords on a staff each, or together on one */
+export type TabTracks = 'two' | 'one';
+/** Stems and beams under the staff, or a line for as long as a note rings */
+export type TabRhythmStyle = 'stems' | 'lines';
+
 /** Key types (major/minor) */
 export type KeyType = 'major' | 'minor';
 

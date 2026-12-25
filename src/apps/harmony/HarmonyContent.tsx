@@ -61,7 +61,7 @@ export function HarmonyContent() {
   /** The lane to start with, while a key is being chosen */
   const [firstLane, setFirstLane] = useState<Lane>('chords');
 
-  const { tuning, keyContext, setKeyContext, setTuning, openLibrary, isLibraryOpen } = useSharedStore();
+  const { tuning, keyContext, setKeyContext, setTuning, openLibrary, isLibraryOpen, songView: songViewStyle, tabTracks, tabRhythm } = useSharedStore();
   const hasSong = useSongStore((state) => state.song !== null);
   // Without a song, the neck holds the start choice
   const isNeckHidden = useSharedStore((state) => state.isNeckHidden) && hasSong;
@@ -80,7 +80,7 @@ export function HarmonyContent() {
   const { isLoaded, playNote, playNotes } = audio;
   const { stop, togglePlay } = useSongPlayer(audio, timelineRef);
   const chordLane = useChordLane({ playNotes, stop, onMore: () => openLibrary('library') });
-  const melodyLane = useMelodyLane({ chordFrets: chordLane.frets, playNote, stop });
+  const melodyLane = useMelodyLane({ playNote, stop });
 
   useEffect(() => {
     document.title = 'Harmony | Fret Atlas';
@@ -278,6 +278,8 @@ export function HarmonyContent() {
     },
   };
 
+  const { positions } = melodyLane;
+  const tab = songViewStyle === 'tab' ? { tracks: tabTracks, rhythm: tabRhythm, tuning, positions } : undefined;
   const { spots, spotIndex } = melodyLane;
   const isOnMelody = focus === 'melody' && lanes.melody.isAdded;
   const choices = isOnMelody ? spots.length : voicingCount;
@@ -321,7 +323,7 @@ export function HarmonyContent() {
             onFretClick={melodyLane.tapFret}
           />
         </div>
-        {songView && isNeckHidden && <SongTimeline ref={timelineRef} {...songView} isTall />}
+        {songView && isNeckHidden && <SongTimeline ref={timelineRef} {...songView} isTall tab={tab} />}
       </div>
 
       <div className={styles.buttonsRow}>

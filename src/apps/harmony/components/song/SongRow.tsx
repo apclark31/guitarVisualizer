@@ -7,9 +7,10 @@ import { SLOT_ID } from '../../hooks/useShownSong';
 import type { ShownChordSlot, ShownNoteSlot, ShownSong } from '../../hooks/useShownSong';
 import type { StartDrag } from '../../hooks/useBlockDrag';
 import type { BlockDrag } from '../../lib/block-drag';
+import { getFreePlace } from '../../lib/chord-edit';
 import { getChordName, getChordNumeral } from '../../lib/chord-labels';
 import { getNoteName } from '../../lib/note-names';
-import { getBarLength, getBeatLength, getDefaultChordLength, isChordTied, isNoteTied } from '../../lib/song-timeline';
+import { getBarLength, getBeatLength, isChordTied, isNoteTied } from '../../lib/song-timeline';
 import type { LaneState } from '../../store/useSongStore';
 import type { Lane, Song } from '../../types/song';
 import styles from './SongTimeline.module.css';
@@ -80,10 +81,7 @@ export function SongRow({
   /** Tapping an empty place in the chord lane selects that beat */
   const handleChordLane = (event: MouseEvent<HTMLDivElement>) => {
     const { left, width } = event.currentTarget.getBoundingClientRect();
-    const time = ((event.clientX - left) / width) * length;
-    const beat = getDefaultChordLength(song.timeSignature);
-    const before = song.chords.filter((c) => c.start <= time).at(-1);
-    onSelectChordSlot(Math.max(before ? before.start + before.length : 0, Math.floor(time / beat) * beat));
+    onSelectChordSlot(getFreePlace(song, ((event.clientX - left) / width) * length));
   };
 
   const laneClass = (lane: Lane) => [
