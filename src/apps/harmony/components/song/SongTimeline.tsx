@@ -22,6 +22,8 @@ import {
 import { getNoteName } from '../../lib/note-names';
 import type { LaneState } from '../../store/useSongStore';
 import type { Lane, Song } from '../../types/song';
+import { useBlockDrag } from '../../hooks/useBlockDrag';
+import type { BlockDrag } from '../../lib/block-drag';
 import styles from './SongTimeline.module.css';
 
 /** Keep the playhead this far into the view (0 = left edge, 1 = right edge) */
@@ -53,6 +55,8 @@ interface SongTimelineProps {
   onSelectSlot: () => void;
   onSelectChord: (chordId: string) => void;
   onSelectChordSlot: (start: number) => void;
+  /** A block was dragged and let go */
+  onDrag: (drag: BlockDrag) => void;
   ref?: Ref<SongTimelineHandle>;
 }
 
@@ -68,24 +72,35 @@ const place = (start: number, length: number): CSSProperties => ({
 });
 
 export function SongTimeline({
-  song,
+  song: openSong,
   selectedNoteId,
   selectedChordId,
   isPlaying,
   openCount,
   lanes,
   focus,
-  slot,
-  chordSlot,
+  slot: openSlot,
+  chordSlot: openChordSlot,
   onSelectNote,
   onSelectSlot,
   onSelectChord,
   onSelectChordSlot,
+  onDrag,
   ref,
 }: SongTimelineProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const playheadRef = useRef<HTMLDivElement>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
   const [scroll, setScroll] = useState({ left: 0, visible: 1 });
+  const { drag, offset, width, preview, start: startDrag, swallowClick } = useBlockDrag({
+    song: openSong, scrollRef, gridRef, isDisabled: isPlaying, onDrop: onDrag,
+  });
+
+  // While dragging, show the song as it would be. The empty places would only be in the way
+  const isDragging = drag !== null;
+  const song = useMemo(() => (preview ? { ...openSong, ...preview } : openSong), [openSong, preview]);
+  const slot = isDragging ? null : openSlot;
+  const chordSlot = isDragging ? null : openChordSlot;
 
   // Draw the slot as if it were a note, so everything after it shows where it will end up
   const slotIndex = slot?.index;
@@ -110,10 +125,12 @@ export function SongTimeline({
   const showsMelody = lanes.melody.isAdded && lanes.melody.isShown;
   const showsChords = lanes.chords.isAdded && lanes.chords.isShown;
   const isSingle = !(showsMelody && showsChords);
-  const songLength = getSongLength({
+  const shownLength = getSongLength({
     ...song, melody: showsMelody ? melody : song.melody, chords: showsChords ? chords : song.chords,
   });
   const barLength = getBarLength(song.timeSignature);
+  // Room to drag past the end, and never narrower than it was, so nothing jumps
+  const songLength = isDragging ? Math.max(width / TIMELINE_STEP_WIDTH, shownLength + barLength) : shownLength;
   const beatLength = getBeatLength(song.timeSignature);
   const timedMelody = useMemo(() => getTimedMelody(melody), [melody]);
 
@@ -141,13 +158,13 @@ export function SongTimeline({
   const selectedEnd = selected && selected.start + selected.length;
   useEffect(() => {
     const el = scrollRef.current;
-    if (!el || isPlaying || selectedStart === undefined || selectedEnd === undefined) return;
+    if (!el || isPlaying || isDragging || selectedStart === undefined || selectedEnd === undefined) return;
     const left = selectedStart * TIMELINE_STEP_WIDTH;
     const right = selectedEnd * TIMELINE_STEP_WIDTH;
     if (left < el.scrollLeft + EDGE_ROOM || right > el.scrollLeft + el.clientWidth - EDGE_ROOM) {
       el.scrollTo({ left: left - el.clientWidth / 2, behavior: 'smooth' });
     }
-  }, [selectedStart, selectedEnd, isPlaying]);
+  }, [selectedStart, selectedEnd, isPlaying, isDragging]);
 
   useEffect(() => {
     window.addEventListener('resize', updateScroll);
@@ -184,6 +201,15 @@ export function SongTimeline({
     focus === lane ? styles.active : '',
   ].filter(Boolean).join(' ');
 
+  const isHeld = (lane: Lane, id: string) => (isDragging
+    ? drag.lane === lane && drag.id === id
+    : focus === lane && id === (lane === 'melody' ? selectedNoteId : selectedChordId));
+
+  /** The selected block has a handle on its right edge */
+  const renderHandle = (lane: Lane, id: string) => isHeld(lane, id) && !isPlaying && (
+    <i className={styles.handle} onPointerDown={(e) => startDrag(e, lane, id, 'stretch', true)} />
+  );
+
   const canScroll = scroll.visible < 0.999;
   const fadeLeft = canScroll && scroll.left > 0.005;
   const fadeRight = canScroll && scroll.left + scroll.visible < 0.995;
@@ -195,7 +221,12 @@ export function SongTimeline({
         className={`${styles.scroller} ${fadeLeft ? styles.fadeLeft : ''} ${fadeRight ? styles.fadeRight : ''}`}
         onScroll={updateScroll}
       >
-        <div className={styles.grid} style={{ width: songLength * TIMELINE_STEP_WIDTH }}>
+        <div
+          ref={gridRef}
+          className={`${styles.grid} ${isDragging ? styles.dragging : ''}`}
+          style={{ width: songLength * TIMELINE_STEP_WIDTH, ...(isDragging ? { marginLeft: offset } : {}) }}
+          onClickCapture={swallowClick}
+        >
           {Array.from({ length: songLength / beatLength }, (_, i) => i * beatLength).map((time) => (
             <div
               key={time}
@@ -231,16 +262,19 @@ export function SongTimeline({
                   name ? '' : styles.rest,
                   isTied ? styles.tied : '',
                   note.id === selectedNoteId ? styles.selected : '',
+                  isHeld('melody', note.id) ? styles.held : '',
                   isPlaying && note.id === selectedNoteId ? styles.playing : '',
                 ].filter(Boolean).join(' ')}
                 style={place(start, note.length)}
                 aria-label={`${name ?? 'Rest'}${isTied ? ', tied' : ''}, bar ${Math.floor(start / barLength) + 1}`}
                 aria-pressed={note.id === selectedNoteId}
+                onPointerDown={(e) => startDrag(e, 'melody', note.id, 'move', isHeld('melody', note.id))}
                 onClick={() => onSelectNote(note.id)}
               >
                 <span>
                   {isSingle ? <b>{name}</b> : name}
                 </span>
+                {renderHandle('melody', note.id)}
               </button>
             );
           })}
@@ -271,11 +305,13 @@ export function SongTimeline({
                   laneClass('chords'),
                   isTied ? styles.tied : '',
                   chord.id === selectedChordId ? styles.selected : '',
+                  isHeld('chords', chord.id) ? styles.held : '',
                   isPlaying && chord.id === selectedChordId ? styles.playing : '',
                 ].filter(Boolean).join(' ')}
                 style={place(chord.start, chord.length)}
                 aria-label={`${name}${isTied ? ', tied' : ''}, bar ${Math.floor(chord.start / barLength) + 1}`}
                 aria-pressed={chord.id === selectedChordId}
+                onPointerDown={(e) => startDrag(e, 'chords', chord.id, 'move', isHeld('chords', chord.id))}
                 onClick={() => onSelectChord(chord.id)}
               >
                 {isSingle ? (
@@ -289,6 +325,7 @@ export function SongTimeline({
                     {name} {chord.length >= NUMERAL_MIN_LENGTH && <small>{numeral}</small>}
                   </span>
                 )}
+                {renderHandle('chords', chord.id)}
               </button>
             );
           })}

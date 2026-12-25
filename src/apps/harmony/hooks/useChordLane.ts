@@ -9,6 +9,8 @@ import type { GuitarStringState, StringIndex } from '../../../shared/types';
 import type { LaneEditorProps } from '../components/song/LaneEditor';
 import { changeChord, deleteChord, getTieChord, repeatChord, restChord, setChordLength, toggleChordTie } from '../lib/chord-edit';
 import type { ChordContent, ChordEdit } from '../lib/chord-edit';
+import { applyDrag } from '../lib/block-drag';
+import type { BlockDrag } from '../lib/block-drag';
 import { getChordName } from '../lib/chord-labels';
 import { getNoteName } from '../lib/note-names';
 import { getPlaceLabel } from '../lib/place-label';
@@ -91,6 +93,20 @@ export function useChordLane({ playNotes, stop, onMore }: UseChordLaneOptions) {
     setFocus('chords');
   };
 
+  /** Keep what a drag showed. The chord doesn't have to be selected yet */
+  const drop = (drag: BlockDrag) => {
+    if (!song) return;
+    const result = applyDrag(song, drag);
+    if (!result) return;
+    stop();
+    const start = result.chords.find((c) => c.id === drag.id)?.start ?? 0;
+    const noteId = getNoteAt(song.melody, start)?.id ?? null;
+    select(noteId, drag.id);
+    if (!noteId) openSlot(song.melody.length);
+    setFocus('chords');
+    edit(() => ({ chords: result.chords, selectedId: drag.id }));
+  };
+
   const stepVoicing = (by: 1 | -1) => {
     if (!chord || voicingCount < 2) return;
     stop();
@@ -150,5 +166,5 @@ export function useChordLane({ playNotes, stop, onMore }: UseChordLaneOptions) {
     };
   };
 
-  return { chord, frets, voicingCount, stepVoicing, selectChord, selectSlot, choose, getEditor };
+  return { chord, frets, voicingCount, stepVoicing, selectChord, selectSlot, drop, choose, getEditor };
 }

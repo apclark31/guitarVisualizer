@@ -254,6 +254,7 @@ export function HarmonyContent() {
               setEditorOpen(true);
             }}
             onSelectChord={chordLane.selectChord}
+            onDrag={(drag) => (drag.lane === 'melody' ? melodyLane : chordLane).drop(drag)}
             onSelectChordSlot={(start) => {
               chordLane.selectSlot(start);
               setEditorOpen(true);

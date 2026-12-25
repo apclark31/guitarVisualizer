@@ -9,6 +9,8 @@ import { useSharedStore } from '../../../shared/store';
 import type { GuitarStringState, StringIndex } from '../../../shared/types';
 import type { LaneEditorProps } from '../components/song/LaneEditor';
 import { DOUBLE_TAP_MS } from '../config/constants';
+import { applyDrag } from '../lib/block-drag';
+import type { BlockDrag } from '../lib/block-drag';
 import {
   deleteNote, getKeyChromas, getTieIndex, makeRest, repeatNote, setLength, setPitch, stepPitch, toggleTie,
 } from '../lib/melody-edit';
@@ -97,6 +99,20 @@ export function useMelodyLane({ chordFrets, playNote, stop }: UseMelodyLaneOptio
     if (!chordId) openChordSlot(timed.start);
     setFocus('melody');
     hear(timed.note.midi);
+  };
+
+  /** Keep what a drag showed. The note doesn't have to be selected yet */
+  const drop = (drag: BlockDrag) => {
+    if (!song) return;
+    const result = applyDrag(song, drag);
+    if (!result) return;
+    stop();
+    const { start } = getTimedMelody(result.melody).find(({ note }) => note.id === drag.id) ?? { start: 0 };
+    const chordId = getChordAt(song.chords, start)?.id ?? null;
+    select(drag.id, chordId);
+    if (!chordId) openChordSlot(start);
+    setFocus('melody');
+    edit(() => ({ melody: result.melody, selected: result.melody.findIndex((n) => n.id === drag.id) }));
   };
 
   const selectSlot = (index: number) => {
@@ -197,5 +213,5 @@ export function useMelodyLane({ chordFrets, playNote, stop }: UseMelodyLaneOptio
     };
   };
 
-  return { midi, position, spots, spotIndex, movePosition, selectNote, selectSlot, tapFret, getEditor };
+  return { midi, position, spots, spotIndex, movePosition, selectNote, selectSlot, drop, tapFret, getEditor };
 }

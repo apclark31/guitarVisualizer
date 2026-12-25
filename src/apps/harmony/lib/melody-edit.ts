@@ -96,6 +96,19 @@ export function setLength(melody: readonly MelodyNote[], selected: number, lengt
   return { melody: melody.map((note, i) => (i === selected ? { ...note, length } : note)), selected };
 }
 
+/** Move a note so that it starts near this time. The others close up and make room */
+export function moveNote(melody: readonly MelodyNote[], selected: number, start: number): MelodyEdit {
+  const note = melody[selected];
+  const others = melody.filter((_, i) => i !== selected);
+  let index = 0;
+  let time = 0;
+  while (index < others.length && start >= time + others[index].length / 2) {
+    time += others[index].length;
+    index += 1;
+  }
+  return { melody: clearBrokenTies([...others.slice(0, index), note, ...others.slice(index)]), selected: index };
+}
+
 export function makeRest(melody: readonly MelodyNote[], selected: number): MelodyEdit {
   const next = melody.map((note, i) =>
     i === selected ? { id: note.id, midi: null, length: note.length } : note

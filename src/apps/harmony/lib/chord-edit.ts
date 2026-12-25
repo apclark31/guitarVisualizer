@@ -84,7 +84,25 @@ export function deleteChord(chords: readonly ChordBlock[], id: string, isPinned:
   return { chords: moved, selectedId: before?.id ?? moved[0]?.id ?? null };
 }
 
-/** Ids of the chord and everything tied to it, in order */
+/**
+ * Move a chord to another time. Under a melody it replaces what it lands on and leaves a gap
+ * behind. Without one the rest close up, and make room where it lands: before or after a chord,
+ * whichever half it is dropped on.
+ */
+export function moveChord(chords: readonly ChordBlock[], id: string, start: number, isPinned: boolean): ChordEdit {
+  const chord = chords.find((c) => c.id === id);
+  if (!chord) return { chords: [...chords], selectedId: null };
+  if (isPinned) return { chords: overwrite(chords, { ...chord, start }), selectedId: id };
+
+  const others = shiftFrom(chords.filter((c) => c.id !== id), endOf(chord), -chord.length);
+  const under = others.find((c) => c.start <= start && start < endOf(c));
+  const isFirstHalf = under !== undefined && start < under.start + under.length / 2;
+  const place = !under ? start : isFirstHalf ? under.start : endOf(under);
+  const { root, quality, voicingIndex, length, isTied } = chord;
+  return insertChord(others, { root, quality, voicingIndex, length, isTied, start: place }, false, id);
+}
+
+/** The chord and everything tied to it, in order */
 function getTiedChords(chords: readonly ChordBlock[], id: string): ChordBlock[] {
   const index = chords.findIndex((c) => c.id === id);
   if (index < 0) return [];

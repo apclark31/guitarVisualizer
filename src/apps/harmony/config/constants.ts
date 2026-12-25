@@ -31,5 +31,18 @@ export const SONG_PLAYBACK = {
   CHORDS_ALONE: { STRUM_DELAY: PLAYBACK_TIMING.STRUM_DELAY, VELOCITY: 1, MAX_DURATION: PLAYBACK_TIMING.NOTE_DURATION },
 } as const;
 
+/** Dragging on the timeline */
+export const TIMELINE_DRAG = {
+  /** Blocks land on eighth notes, in sixteenths */
+  GRID: 2,
+  /** An edge in the other lane this close wins over the grid, in sixteenths */
+  EDGE_PULL: 0.75,
+  /** Movement before a press becomes a drag, in px */
+  THRESHOLD: 5,
+  /** This close to a side, the timeline scrolls along. In px, and px per frame */
+  SCROLL_ZONE: 36,
+  SCROLL_SPEED: 5,
+} as const;
+
 /** Width of one sixteenth note on the timeline, in px */
 export const TIMELINE_STEP_WIDTH = 14;

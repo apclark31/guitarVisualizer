@@ -293,6 +293,52 @@
   }
 }
 
+/* Dragging. A finger can only drag the selected block, so swiping elsewhere still scrolls */
+
+.block {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+.held {
+  z-index: 3;
+  touch-action: none;
+  cursor: grab;
+}
+
+.dragging,
+.dragging .block {
+  cursor: grabbing;
+}
+
+.dragging .held > span {
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+
+/* Reaches over the right edge, so short blocks can still be moved by their middle */
+.handle {
+  position: absolute;
+  z-index: 4;
+  top: -4px;
+  right: -20px;
+  bottom: -8px;
+  width: 28px;
+  touch-action: none;
+  cursor: ew-resize;
+}
+
+.handle::after {
+  content: '';
+  position: absolute;
+  top: 9px;
+  bottom: 13px;
+  left: 3px;
+  width: 6px;
+  border: 1px solid var(--surface);
+  border-radius: 4px;
+  background: var(--on-surface);
+}
+
 @media (max-width: 767px) {
   .single b {
     font-size: 0.9375rem;
