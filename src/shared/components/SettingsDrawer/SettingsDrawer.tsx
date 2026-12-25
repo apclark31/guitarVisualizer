@@ -13,6 +13,21 @@ import { useTheme } from '../../hooks/useTheme';
 import { useSharedStore } from '../../store/useSharedStore';
 import styles from './SettingsDrawer.module.css';
 
+const TAB_SHORTCUTS: ReadonlyArray<readonly [string, string]> = [
+  ['← →', 'Previous or next note'],
+  ['Enter', 'Edit the note, then keep it'],
+  ['Esc', 'Put it back'],
+  ['↑ ↓', 'Same note, other string'],
+  ['← → while editing', 'Fret down or up'],
+  ['0 to 17', 'Type the fret'],
+  ['+ −', 'Fret up or down'],
+  ['[ ]', 'Shorter or longer'],
+  ['N', 'New note after this one'],
+  ['Delete', 'Leave a rest, then take it out'],
+  ['⌘Z or Ctrl Z', 'Undo. With Shift, redo'],
+  ['Space', 'Play or stop'],
+];
+
 interface SettingsDrawerProps {
   isOpen: boolean;
   onClose: () => void;
@@ -56,7 +71,7 @@ export function SettingsDrawer({ isOpen, onClose }: SettingsDrawerProps) {
   const isMobile = useIsMobile();
   const isNeckHidden = useSharedStore((state) => state.isNeckHidden);
   const setNeckHidden = useSharedStore((state) => state.setNeckHidden);
-  const { songView, setSongView, tabTracks, setTabTracks, tabRhythm, setTabRhythm } = useSharedStore();
+  const { songView, setSongView, tabTracks, setTabTracks, tabRhythm, setTabRhythm, tabSteps, setTabSteps } = useSharedStore();
   // Only Harmony has something to show in the neck's place
   const canHideNeck = useLocation().pathname.startsWith('/harmony');
   const showsNeck = !canHideNeck || !isNeckHidden;
@@ -138,6 +153,29 @@ export function SettingsDrawer({ isOpen, onClose }: SettingsDrawerProps) {
                 ]}
                 onChange={setTabRhythm}
               />
+              <Setting
+                label="Moving a note in tab"
+                hint={`${isMobile ? 'Dragging' : 'Arrows and dragging'} ${tabSteps === 'key' ? 'skip frets outside the key. You can still pick any fret.' : 'go through every fret.'}`}
+                value={tabSteps}
+                options={[
+                  { value: 'key', label: 'In key' },
+                  { value: 'all', label: 'Every fret' },
+                ]}
+                onChange={setTabSteps}
+              />
+              {!isMobile && (
+                <details className={styles.shortcuts}>
+                  <summary>Keyboard shortcuts in tab</summary>
+                  <dl>
+                    {TAB_SHORTCUTS.map(([keys, what]) => (
+                      <div key={keys}>
+                        <dt>{keys}</dt>
+                        <dd>{what}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </details>
+              )}
             </>
           )}
           <Setting

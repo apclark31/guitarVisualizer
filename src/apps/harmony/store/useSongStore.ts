@@ -15,7 +15,7 @@ import { getVoicingsForChord } from '../../chords/lib/chord-data';
 import type { ChordVoicing } from '../../chords/types';
 import { DEFAULT_NOTE_LENGTH, DEFAULT_TEMPO, MAX_TEMPO, MIN_TEMPO, TEMPO_STEP_MS, UNDO_LIMIT } from '../config/constants';
 import { getExampleById } from '../lib/build-song';
-import { changeKey, createId, insertNote } from '../lib/melody-edit';
+import { changeKey, createId, insertNote, pinNotes } from '../lib/melody-edit';
 import type { MelodyEdit } from '../lib/melody-edit';
 import { changeChord, closeGap, getChordsEnd, insertChord } from '../lib/chord-edit';
 import type { ChordContent, ChordEdit } from '../lib/chord-edit';
@@ -61,6 +61,8 @@ interface HistoryStep extends Selection {
   song: Song;
 }
 
+type EditStart = Pick<SongState, 'song' | 'isTemplate' | 'savedSongs' | 'undoStack' | 'redoStack' | keyof Selection>;
+
 export interface SongState extends Selection {
   /** The open song, or null before anything has been started */
   song: Song | null;
@@ -71,6 +73,8 @@ export interface SongState extends Selection {
 
   /** On phones the editor is a drawer, opened on request */
   isEditorOpen: boolean;
+  /** Everything as it was when an edit in tab began, or null. The edit is one step to undo */
+  editStart: EditStart | null;
   /** A note tapped on the neck that isn't in the melody yet */
   candidate: (NeckPosition & { midi: number }) | null;
   /** Goes up each time a song opens, but not when an example becomes your copy */
@@ -95,8 +99,13 @@ export interface SongState extends Selection {
   deleteSong: (songId: string) => void;
 
   editMelody: (edit: (melody: readonly MelodyNote[], selected: number) => MelodyEdit) => void;
-  /** Put a note or rest in the slot, and move the slot past it */
-  fillSlot: (note: Pick<MelodyNote, 'midi' | 'position'>) => void;
+  /** Put a note or rest in the slot, and move the slot past it. `places` are where the others stay */
+  fillSlot: (note: Pick<MelodyNote, 'midi' | 'position'>, places?: ReadonlyMap<string, NeckPosition>) => void;
+  beginEdit: () => void;
+  /** Keep what changed since beginEdit, as one step to undo */
+  saveEdit: () => void;
+  /** Go back to how it was at beginEdit */
+  cancelEdit: () => void;
   /** Select the empty slot at this index. Its length follows the note before it */
   openSlot: (index: number) => void;
   setSlotLength: (length: number) => void;
@@ -189,6 +198,7 @@ function getOpenState(song: Song | null, isTemplate = false, focus?: Lane) {
     isPlaying: false,
     isEditorOpen: false,
     candidate: null,
+    editStart: null,
     undoStack: [],
     redoStack: [],
     tempoChangedAt: 0,
@@ -321,11 +331,39 @@ export const useSongStore = create<SongState>((set, get) => {
       });
     },
 
-    fillSlot: (note) => {
+    fillSlot: (note, places) => {
       const { slot, editMelody } = get();
       if (!slot) return;
-      editMelody((melody) => insertNote(melody, slot.index, { ...note, length: slot.length }));
+      editMelody((melody) => insertNote(places ? pinNotes(melody, places) : melody, slot.index, { ...note, length: slot.length }));
       set({ selectedNoteId: null, slot: { ...slot, index: slot.index + 1 } });
+    },
+
+    beginEdit: () => {
+      const state = get();
+      if (!state.song || state.editStart) return;
+      const { song, isTemplate, savedSongs, undoStack, redoStack } = state;
+      set({ editStart: { song, isTemplate, savedSongs, undoStack, redoStack, ...getSelection(state) } });
+    },
+
+    saveEdit: () => {
+      const { editStart, song } = get();
+      if (!editStart) return;
+      const isChanged = editStart.song?.melody !== song?.melody || editStart.song?.chords !== song?.chords;
+      set({
+        editStart: null,
+        ...(isChanged && editStart.song ? {
+          undoStack: [...editStart.undoStack, { song: editStart.song, ...getSelection(editStart) }].slice(-UNDO_LIMIT),
+          redoStack: [],
+        } : {}),
+      });
+    },
+
+    cancelEdit: () => {
+      const { editStart } = get();
+      if (!editStart) return;
+      const { song, savedSongs } = editStart;
+      const lastOpenId = song && isYours(song, savedSongs) ? song.id : null;
+      set({ ...editStart, editStart: null, candidate: null, canSave: storeSavedSongs({ songs: savedSongs, lastOpenId }) });
     },
 
     openSlot: (index) => {

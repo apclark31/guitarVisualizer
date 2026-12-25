@@ -189,3 +189,67 @@
 .past {
   opacity: 0.4;
 }
+
+/* The note being edited */
+
+.column {
+  fill: var(--primary-bg);
+  stroke: var(--primary);
+  stroke-width: 2;
+}
+
+.newColumn {
+  stroke-dasharray: 5 4;
+}
+
+.cursor {
+  fill: var(--primary);
+  opacity: 0.18;
+}
+
+.cell {
+  fill: transparent;
+  cursor: pointer;
+}
+
+.noCell {
+  fill: transparent;
+  cursor: default;
+}
+
+.option {
+  fill: var(--surface-container-high);
+  stroke: var(--outline-hover);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 3;
+}
+
+.optionNumber {
+  font-weight: 500;
+  fill: var(--on-surface-muted);
+}
+
+.editingNote {
+  cursor: grab;
+}
+
+.editingTag {
+  fill: var(--primary);
+  stroke: #fff;
+  stroke-width: 2;
+}
+
+.hand {
+  fill: var(--on-surface);
+  opacity: 0.06;
+}
+
+.otherHand {
+  opacity: 0.12;
+}
+
+.handLabel {
+  font-size: 11.5px;
+  font-weight: 600;
+  fill: var(--on-surface-muted);
+}

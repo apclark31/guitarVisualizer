@@ -12,7 +12,7 @@ import { DOUBLE_TAP_MS } from '../config/constants';
 import { applyDrag } from '../lib/block-drag';
 import type { BlockDrag } from '../lib/block-drag';
 import {
-  deleteNote, getKeyChromas, getTieIndex, makeRest, repeatNote, setLength, setPitch, stepPitch, toggleTie,
+  deleteNote, getKeyChromas, getTieIndex, makeRest, pinNotes, repeatNote, setLength, setPitch, stepPitch, toggleTie,
 } from '../lib/melody-edit';
 import type { MelodyEdit } from '../lib/melody-edit';
 import { getMelodyPositions } from '../lib/melody-positions';
@@ -63,7 +63,8 @@ export function useMelodyLane({ playNote, stop }: UseMelodyLaneOptions) {
   /** Apply an edit, then play the note it leaves selected */
   const edit = (change: (notes: readonly MelodyNote[], selected: number) => MelodyEdit) => {
     stop();
-    editMelody(change);
+    // Everything stays where it is played, apart from what this changes
+    editMelody((notes, selected) => change(pinNotes(notes, positions), selected));
     const state = useSongStore.getState();
     hear(state.song?.melody.find((n) => n.id === state.selectedNoteId)?.midi ?? null);
   };
@@ -79,7 +80,7 @@ export function useMelodyLane({ playNote, stop }: UseMelodyLaneOptions) {
   const put = (pitch: number, place: NeckPosition) => {
     stop();
     if (slot) {
-      fillSlot({ midi: pitch, position: place });
+      fillSlot({ midi: pitch, position: place }, positions);
       hear(pitch);
     } else if (selectedNote) {
       edit((notes, selected) => setPitch(notes, selected, pitch, place));
@@ -214,5 +215,5 @@ export function useMelodyLane({ playNote, stop }: UseMelodyLaneOptions) {
     };
   };
 
-  return { midi, position, positions, spots, spotIndex, movePosition, selectNote, selectSlot, drop, tapFret, getEditor };
+  return { put, midi, position, positions, spots, spotIndex, movePosition, selectNote, selectSlot, drop, tapFret, getEditor };
 }

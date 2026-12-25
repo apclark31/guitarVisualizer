@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { PlaybackMode, Instrument, KeyContext, Handedness, NeckView, SongView, TabRhythmStyle, TabTracks } from '../types';
+import type { PlaybackMode, Instrument, KeyContext, Handedness, NeckView, SongView, TabRhythmStyle, TabSteps, TabTracks } from '../types';
 import { decodeTuningFromUrl, encodeTuningForUrl, STANDARD_TUNING } from '../config/constants';
 
 const HANDEDNESS_STORAGE_KEY = 'fret-atlas-handedness';
@@ -28,6 +28,7 @@ function getInitialNeckHidden(): boolean {
 const SONG_VIEW_STORAGE_KEY = 'fret-atlas-song-view';
 const TAB_TRACKS_STORAGE_KEY = 'fret-atlas-tab-tracks';
 const TAB_RHYTHM_STORAGE_KEY = 'fret-atlas-tab-rhythm';
+const TAB_STEPS_STORAGE_KEY = 'fret-atlas-tab-steps';
 
 /** A remembered choice, or the first option */
 function loadChoice<T extends string>(key: string, options: readonly [T, ...T[]]): T {
@@ -106,6 +107,8 @@ export interface SharedState {
   setTabTracks: (tracks: TabTracks) => void;
   tabRhythm: TabRhythmStyle;
   setTabRhythm: (rhythm: TabRhythmStyle) => void;
+  tabSteps: TabSteps;
+  setTabSteps: (steps: TabSteps) => void;
 
   // Tuning Actions
   /** Change the tuning and remember it for next time */
@@ -186,6 +189,11 @@ export const useSharedStore = create<SharedState>((set) => ({
   setTabRhythm: (tabRhythm: TabRhythmStyle) => {
     set({ tabRhythm });
     storeChoice(TAB_RHYTHM_STORAGE_KEY, tabRhythm);
+  },
+  tabSteps: loadChoice(TAB_STEPS_STORAGE_KEY, ['key', 'all']),
+  setTabSteps: (tabSteps: TabSteps) => {
+    set({ tabSteps });
+    storeChoice(TAB_STEPS_STORAGE_KEY, tabSteps);
   },
 
   neckView: getInitialNeckView(),

@@ -28,7 +28,8 @@
 }
 
 .strip,
-.pads {
+.pads,
+.padsContent {
   grid-column: 1 / -1;
 }
 

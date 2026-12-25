@@ -48,3 +48,9 @@ export const TIMELINE_DRAG = {
 
 /** Width of one sixteenth note on the timeline, in px */
 export const TIMELINE_STEP_WIDTH = 14;
+/** The same while editing in tab, where every note has to be easy to hit */
+export const TAB_EDIT_STEP_WIDTH = { phone: 22, desktop: 20 } as const;
+/** Before the first bar line of the tablature, for the string names, in px */
+export const TAB_PAD = 26;
+/** From the start of a beat to the middle of its numbers, in px */
+export const getNumberOffset = (stepWidth: number) => (stepWidth > TIMELINE_STEP_WIDTH ? 12 : 9);

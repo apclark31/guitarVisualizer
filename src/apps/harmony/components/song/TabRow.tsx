@@ -1,20 +1,22 @@
 /**
  * TabRow - The song as tablature: a melody staff and a chord staff, or both on one
  *
- * Takes the place of SongRow inside the tall timeline. For reading and selecting; the editor
- * below still changes notes and chords. Drawn in SVG, `TAB_HEIGHT` tall.
+ * Takes the place of SongRow inside the tall timeline. While a melody note is edited, its staff
+ * grows so every string is easy to hit, and the chords shrink to their names. Drawn in SVG,
+ * `TAB_HEIGHT` tall.
  */
 
-import { Fragment, useMemo } from 'react';
-import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef } from 'react';
+import type { KeyboardEvent, MouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import { Note } from '@tonaljs/tonal';
 import { getIntervalColor } from '../../../../shared/config/theme';
 import type { StringIndex, TabRhythmStyle, TabTracks } from '../../../../shared/types';
-import { TIMELINE_STEP_WIDTH } from '../../config/constants';
+import { getNumberOffset, TAB_PAD } from '../../config/constants';
 import { SLOT_ID } from '../../hooks/useShownSong';
 import type { ShownSong } from '../../hooks/useShownSong';
 import { getFreePlace } from '../../lib/chord-edit';
 import { getChordName, getChordNumeral } from '../../lib/chord-labels';
+import { getHandPositions } from '../../lib/hand-positions';
 import { getNoteName } from '../../lib/note-names';
 import { getBarLength, isChordTied, isNoteTied } from '../../lib/song-timeline';
 import { getTabRhythm } from '../../lib/tab-rhythm';
@@ -24,24 +26,49 @@ import type { ChordBlock, NeckPosition } from '../../types/song';
 import type { SongViewProps } from './SongRow';
 import styles from './TabRow.module.css';
 
+/** What the string cells and dragging do. Only there while the melody is being edited */
+export interface TabEditing {
+  /** String the next note goes on */
+  cursorString: number;
+  /** Where the selected note, or the next one, would go on this string */
+  getPlace: (string: number) => NeckPosition | null;
+  onString: (string: number) => void;
+  onFretStep: (direction: 1 | -1) => void;
+  /** A drag is one step to undo */
+  onDragStart: () => void;
+  onDragEnd: () => void;
+}
+
 export interface TabOptions {
   tracks: TabTracks;
   rhythm: TabRhythmStyle;
   tuning: readonly string[];
   /** Where each melody note is played, by id */
   positions: ReadonlyMap<string, NeckPosition>;
+  /** Width of a sixteenth note, in px */
+  stepWidth: number;
+  editing: TabEditing | null;
 }
 
-/** Before the first bar line, for the string names */
-export const TAB_PAD = 26;
-/** From the start of a beat to the middle of its numbers */
-export const TAB_NUMBER_OFFSET = 9;
 const TAB_HEIGHT = 290;
 const RULER = 18;
 const STRINGS = [0, 1, 2, 3, 4, 5] as const;
 const GAPS = STRINGS.length - 1;
 /** Shorter chords only have room for their name, in sixteenth notes */
 const NUMERAL_MIN_LENGTH = 6;
+/** Room for the hand positions, above the staff that is being edited */
+const HANDS = 20;
+/** Chord names below it */
+const CHORD_STRIP = 24;
+/** Sideways movement for one step of the fret, and movement before a press is a drag, in px */
+const FRET_DRAG = 26;
+const DRAG_THRESHOLD = 6;
+/** Turns of the wheel for one step, in px */
+const WHEEL_STEP = 40;
+/** Narrow notes still get a column this wide to hit */
+const MIN_COLUMN = 26;
+/** Shorter hand positions have no room for their label, in px */
+const HAND_LABEL_MIN = 62;
 
 interface Staffs {
   /** Between two strings */
@@ -57,7 +84,12 @@ interface Staffs {
   isShared: boolean;
 }
 
-function getStaffs(showsMelody: boolean, showsChords: boolean, tracks: TabTracks): Staffs {
+function getStaffs(showsMelody: boolean, showsChords: boolean, tracks: TabTracks, isEditing: boolean): Staffs {
+  if (isEditing) {
+    const melody = RULER + HANDS + 16;
+    const gap = (TAB_HEIGHT - melody - 28 - 34) / GAPS;
+    return { gap, melody, chords: null, names: 0, stems: melody + gap * GAPS + 17, stemLength: 13, isShared: false };
+  }
   if (showsMelody && showsChords) {
     if (tracks === 'two') {
       const gap = 18;
@@ -77,12 +109,11 @@ function getStaffs(showsMelody: boolean, showsChords: boolean, tracks: TabTracks
   };
 }
 
-const getX = (time: number) => TAB_PAD + time * TIMELINE_STEP_WIDTH;
 const getStringY = (top: number, gap: number, string: number) => top + (GAPS - string) * gap;
 
 /** String names at the left edge, which stay put while the song scrolls */
 export function TabStringNames({ shown, tab }: { shown: ShownSong; tab: TabOptions }) {
-  const staffs = getStaffs(shown.showsMelody, shown.showsChords, tab.tracks);
+  const staffs = getStaffs(shown.showsMelody, shown.showsChords, tab.tracks, tab.editing !== null);
   const tops = new Set([staffs.melody, staffs.chords].filter((top) => top !== null));
   return (
     <div className={styles.names} aria-hidden="true">
@@ -117,7 +148,8 @@ function Choice({ className, label, isPressed, onChoose, children }: ChoiceProps
         onChoose();
       }}
       onKeyDown={(event: KeyboardEvent) => {
-        if (event.key !== 'Enter' && event.key !== ' ') return;
+        // Once chosen, these keys belong to the shortcuts (useTabHotkeys)
+        if (isPressed || (event.key !== 'Enter' && event.key !== ' ')) return;
         event.preventDefault();
         onChoose();
       }}
@@ -128,9 +160,9 @@ function Choice({ className, label, isPressed, onChoose, children }: ChoiceProps
 }
 
 /** Stem, beams and dot of one note, or its rest sign */
-function Rhythm({ rhythm, staffs }: { rhythm: TabRhythm; staffs: Staffs }) {
+function Rhythm({ rhythm, staffs, getCenter }: { rhythm: TabRhythm; staffs: Staffs; getCenter: (time: number) => number }) {
   const { start, isRest, value, beams } = rhythm;
-  const x = getX(start) + TAB_NUMBER_OFFSET;
+  const x = getCenter(start);
   if (isRest) {
     const y = (staffs.melody ?? 0) + (staffs.gap * GAPS) / 2;
     return (
@@ -151,7 +183,7 @@ function Rhythm({ rhythm, staffs }: { rhythm: TabRhythm; staffs: Staffs }) {
         <path
           key={level}
           className={`${styles.stem} ${styles.beam}`}
-          d={`M${x - 0.8} ${bottom - level * 5}H${end === null ? x + 7 : getX(end) + TAB_NUMBER_OFFSET + 0.8}`}
+          d={`M${x - 0.8} ${bottom - level * 5}H${end === null ? x + 7 : getCenter(end) + 0.8}`}
         />
       ))}
     </>
@@ -173,8 +205,10 @@ export function TabRow({
   onSelectNote, onSelectSlot, onSelectChord, onSelectChordSlot,
 }: TabRowProps) {
   const { song, melody, timedMelody, chords, slot, chordSlot, showsMelody, showsChords } = shown;
-  const { tracks, tuning, positions } = tab;
-  const staffs = getStaffs(showsMelody, showsChords, tracks);
+  const { tracks, tuning, positions, stepWidth, editing } = tab;
+  const numberOffset = getNumberOffset(stepWidth);
+  const getX = (time: number) => TAB_PAD + time * stepWidth;
+  const staffs = getStaffs(showsMelody, showsChords, tracks, editing !== null);
   const { gap } = staffs;
   const barLength = getBarLength(song.timeSignature);
   const isSmall = gap < 20;
@@ -182,6 +216,46 @@ export function TabRow({
   const width = getX(length) + 10;
   const tops = [...new Set([staffs.melody, staffs.chords].filter((top) => top !== null))];
   const showsStems = tab.rhythm === 'stems';
+
+  const svgRef = useRef<SVGSVGElement>(null);
+  const isDraggingRef = useRef(false);
+  // Handlers outlive a render during a drag or a turn of the wheel
+  const editingRef = useRef(editing);
+  useEffect(() => {
+    editingRef.current = editing;
+  });
+
+  // Both have to be able to stop the page from scrolling, which React's own listeners can't
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    let turned = 0;
+    const keepStill = (e: TouchEvent) => {
+      if (isDraggingRef.current && e.cancelable) e.preventDefault();
+    };
+    const onWheel = (e: WheelEvent) => {
+      const isOnNote = e.target instanceof Element && e.target.closest('[data-editing-note]');
+      if (!isOnNote || e.ctrlKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      turned += e.deltaMode === WheelEvent.DOM_DELTA_LINE ? e.deltaY * WHEEL_STEP : e.deltaY;
+      if (Math.abs(turned) < WHEEL_STEP) return;
+      editingRef.current?.onFretStep(turned < 0 ? 1 : -1);
+      turned = 0;
+    };
+    svg.addEventListener('touchmove', keepStill, { passive: false });
+    svg.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      svg.removeEventListener('touchmove', keepStill);
+      svg.removeEventListener('wheel', onWheel);
+    };
+  }, []);
+
+  const isEditing = editing !== null;
+  const hands = useMemo(
+    () => (isEditing ? getHandPositions(timedMelody.filter(({ note }) => note.id !== SLOT_ID), positions) : []),
+    [isEditing, timedMelody, positions]
+  );
 
   const rhythms = useMemo(
     () => getTabRhythm(timedMelody.filter(({ note }) => note.id !== SLOT_ID), song.timeSignature),
@@ -221,12 +295,66 @@ export function TabRow({
     );
   };
 
+  /** Up and down picks the string, sideways the fret. Whichever way the drag went first */
+  const startDrag = (event: ReactPointerEvent, startString: number) => {
+    if (!editing || event.button !== 0) return;
+    event.stopPropagation();
+    const { pointerId, clientX, clientY } = event;
+    isDraggingRef.current = true;
+    let direction: 'string' | 'fret' | null = null;
+    let string = startString;
+    let steps = 0;
+    const move = (e: PointerEvent) => {
+      if (e.pointerId !== pointerId) return;
+      const dx = e.clientX - clientX;
+      const dy = e.clientY - clientY;
+      if (!direction) {
+        if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+        direction = Math.abs(dy) >= Math.abs(dx) ? 'string' : 'fret';
+        editingRef.current?.onDragStart();
+      }
+      if (direction === 'string') {
+        const next = Math.max(0, Math.min(GAPS, startString - Math.round(dy / gap)));
+        if (next === string || !editingRef.current?.getPlace(next)) return;
+        string = next;
+        editingRef.current.onString(next);
+        return;
+      }
+      const wanted = Math.round(dx / FRET_DRAG);
+      if (wanted === steps) return;
+      const by = wanted > steps ? 1 : -1;
+      steps += by;
+      editingRef.current?.onFretStep(by);
+    };
+    const end = (e: PointerEvent) => {
+      if (e.pointerId !== pointerId) return;
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      isDraggingRef.current = false;
+      if (direction) editingRef.current?.onDragEnd();
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+  };
+
   const renderChord = (chord: ChordBlock, index: number) => {
+    if (editing) {
+      if (chord.id === SLOT_ID) return null;
+      const label = getChordName(chord.root, chord.quality);
+      return (
+        <Choice key={chord.id} className={styles.chord} label={`${label}, ${bar(chord.start)}`} isPressed={false} onChoose={() => onSelectChord(chord.id)}>
+          <rect className={styles.box} x={getX(chord.start) + 1} y={TAB_HEIGHT - CHORD_STRIP - 2} width={Math.max(4, chord.length * stepWidth - 3)} height={CHORD_STRIP} rx={7} />
+          {!isChordTied(chords, index) && <text className={styles.name} x={getX(chord.start) + 8} y={TAB_HEIGHT - 9}>{label}</text>}
+        </Choice>
+      );
+    }
     if (staffs.chords === null) return null;
     const x = getX(chord.start);
     const top = staffs.names - 15;
     const bottom = staffs.chords + gap * GAPS + 9;
-    const box = { x: x + 1, y: top, width: Math.max(4, chord.length * TIMELINE_STEP_WIDTH - 3), height: bottom - top, rx: 8 };
+    const box = { x: x + 1, y: top, width: Math.max(4, chord.length * stepWidth - 3), height: bottom - top, rx: 8 };
     if (chord.id === SLOT_ID) {
       return (
         <Choice
@@ -270,7 +398,7 @@ export function TabRow({
               if (fret === null) return null;
               const y = getStringY(staffs.chords ?? 0, gap, string);
               const semitones = ((Note.midi(tuning[string]) ?? 0) + fret - root) % 12;
-              const center = x + TAB_NUMBER_OFFSET;
+              const center = x + numberOffset;
               return (
                 <Fragment key={string}>
                   {!(isPlaying && isSelected) && renderNumber(center, y, String(fret), styles.chordNumber)}
@@ -293,7 +421,9 @@ export function TabRow({
   const renderNote = ({ note, start }: (typeof timedMelody)[number], index: number) => {
     if (staffs.melody === null) return null;
     const x = getX(start);
-    const blockWidth = note.length * TIMELINE_STEP_WIDTH;
+    const blockWidth = note.length * stepWidth;
+    // Drawn by renderEditing, on top of the rest
+    if (editing && (slot?.isSelected ? note.id === SLOT_ID : note.id === selectedNoteId)) return null;
     if (note.id === SLOT_ID) {
       const top = staffs.isShared ? staffs.stems - 4 : staffs.melody - 9;
       const height = staffs.isShared ? staffs.stemLength + 8 : gap * GAPS + 18;
@@ -313,7 +443,7 @@ export function TabRow({
     const isSelected = note.id === selectedNoteId;
     const isTied = isNoteTied(melody, index);
     const position = positions.get(note.id);
-    const center = x + TAB_NUMBER_OFFSET;
+    const center = x + numberOffset;
     const y = position ? getStringY(staffs.melody, gap, position.stringIndex) : staffs.melody + (gap * GAPS) / 2;
     const text = !position ? '' : isTied ? `(${position.fret})` : String(position.fret);
     const half = isSmall ? 8.8 : 12;
@@ -351,20 +481,91 @@ export function TabRow({
     );
   };
 
+  /** Everything about the note being edited: its strings, where else it could go, and dragging */
+  const renderEditing = () => {
+    if (!editing || staffs.melody === null) return null;
+    const top = staffs.melody;
+    const isNew = Boolean(slot?.isSelected);
+    const timed = timedMelody.find(({ note }) => note.id === (isNew ? SLOT_ID : selectedNoteId));
+    if (!timed) return null;
+    const position = isNew ? undefined : positions.get(timed.note.id);
+    const x = getX(timed.start);
+    const center = x + numberOffset;
+    const columnWidth = Math.max(MIN_COLUMN, timed.note.length * stepWidth);
+    return (
+      <g>
+        <rect
+          className={`${styles.column} ${isNew ? styles.newColumn : ''}`}
+          x={x + 1} y={top - 14} width={columnWidth - 3} height={gap * GAPS + 28} rx={9}
+        />
+        {!position && (
+          <rect className={styles.cursor} x={x + 3} y={getStringY(top, gap, editing.cursorString) - gap / 2} width={columnWidth - 7} height={gap} rx={6} />
+        )}
+        {STRINGS.map((string) => {
+          if (string === position?.stringIndex) return null;
+          const place = editing.getPlace(string);
+          const y = getStringY(top, gap, string);
+          return (
+            <Fragment key={string}>
+              {place && (
+                <>
+                  <rect className={styles.option} x={center - 11} y={y - 11} width={22} height={22} rx={5} />
+                  <text className={styles.optionNumber} x={center} y={y + 4.5} textAnchor="middle" fontSize={13}>{place.fret}</text>
+                </>
+              )}
+              <rect
+                className={place ? styles.cell : styles.noCell}
+                data-string={string}
+                x={x} y={y - gap / 2} width={columnWidth} height={gap}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  if (place) editing.onString(string);
+                }}
+              />
+            </Fragment>
+          );
+        })}
+        {position && (
+          <g data-editing-note className={styles.editingNote} onPointerDown={(event) => startDrag(event, position.stringIndex)}>
+            <rect className={styles.hit} x={x} y={getStringY(top, gap, position.stringIndex) - gap / 2} width={columnWidth} height={gap} />
+            <rect
+              className={styles.editingTag} x={center - (position.fret > 9 ? 15 : 13)} y={getStringY(top, gap, position.stringIndex) - 13}
+              width={position.fret > 9 ? 30 : 26} height={26} rx={5}
+            />
+            <text className={styles.sounding} x={center} y={getStringY(top, gap, position.stringIndex) + fontSize * 0.36} textAnchor="middle" fontSize={fontSize}>
+              {position.fret}
+            </text>
+          </g>
+        )}
+      </g>
+    );
+  };
+
   /** Tapping an empty place in the chord staff selects that beat */
   const handleFreePlace = (event: MouseEvent<SVGRectElement>) => {
     const { left } = event.currentTarget.getBoundingClientRect();
-    onSelectChordSlot(getFreePlace(song, (event.clientX - left) / TIMELINE_STEP_WIDTH));
+    onSelectChordSlot(getFreePlace(song, (event.clientX - left) / stepWidth));
   };
 
   return (
-    <svg className={styles.tab} width={width} height={TAB_HEIGHT} role="group" aria-label="Tablature">
+    <svg ref={svgRef} className={styles.tab} width={width} height={TAB_HEIGHT} role="group" aria-label="Tablature">
       {staffs.chords !== null && (
         <rect
-          className={styles.hit} x={TAB_PAD} y={staffs.names - 15} width={length * TIMELINE_STEP_WIDTH}
+          className={styles.hit} x={TAB_PAD} y={staffs.names - 15} width={length * stepWidth}
           height={staffs.chords + gap * GAPS + 24 - staffs.names} onClick={handleFreePlace}
         />
       )}
+      {hands.map(({ low, high, start, end }, i) => (
+        <g key={start}>
+          <rect
+            className={`${styles.hand} ${i % 2 ? styles.otherHand : ''}`}
+            x={getX(start)} y={RULER} width={(end - start) * stepWidth - 2} height={(staffs.melody ?? 0) + gap * GAPS + 8 - RULER} rx={6}
+          />
+          {(end - start) * stepWidth > HAND_LABEL_MIN && (
+            <text className={styles.handLabel} x={getX(start) + 7} y={RULER + 14}>{low === high ? `Fret ${low}` : `Frets ${low}–${high}`}</text>
+          )}
+        </g>
+      ))}
       {tops.map((top) => STRINGS.map((string) => (
         <path key={`${top}-${string}`} className={styles.string} d={`M${TAB_PAD - 6} ${getStringY(top, gap, string)}H${width - 10}`} />
       )))}
@@ -378,9 +579,10 @@ export function TabRow({
       {showsMelody && timedMelody.map(renderNote)}
       {showsMelody && rhythms.map((rhythm) => (showsStems || rhythm.isRest) && (
         <g key={rhythm.id} className={`${styles.rhythm} ${lanes.melody.isMuted ? styles.muted : ''}`}>
-          <Rhythm rhythm={rhythm} staffs={staffs} />
+          <Rhythm rhythm={rhythm} staffs={staffs} getCenter={(time) => getX(time) + numberOffset} />
         </g>
       ))}
+      {renderEditing()}
     </svg>
   );
 }

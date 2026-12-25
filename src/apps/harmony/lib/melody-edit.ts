@@ -86,6 +86,11 @@ export function setPitch(
   return { melody: clearBrokenTies(next), selected };
 }
 
+/** Write down where every note is played now, so that moving one leaves the others alone */
+export function pinNotes(melody: readonly MelodyNote[], places: ReadonlyMap<string, NeckPosition>): MelodyNote[] {
+  return melody.map((note) => (note.midi === null || !places.has(note.id) ? note : { ...note, position: places.get(note.id) }));
+}
+
 /** Move to the next note of the key, up or down. Null when there is none in range */
 export function stepPitch(midi: number, direction: 1 | -1, chromas: readonly number[], isPlayable: (midi: number) => boolean): number | null {
   for (let next = midi + direction; Math.abs(next - midi) <= 12; next += direction) {

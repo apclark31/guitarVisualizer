@@ -44,6 +44,8 @@ export interface LaneEditorProps {
   pads: EditorPad[];
   /** Next to them */
   extraPad?: EditorPad;
+  /** Takes the place of the pads, like the frets in tab */
+  padsContent?: ReactNode;
   /** Two that step through choices, then four edits */
   actions: EditorAction[];
   /** Only shown in the phone's edit group */
@@ -110,7 +112,7 @@ function NoteIcon({ length }: { length: number }) {
 type Group = 'pads' | 'length' | 'edit';
 
 export function LaneEditor({
-  padsLabel, title, hint, length, onLength, pads, extraPad, actions, extraAction, commit, canDelete, onDelete,
+  padsLabel, title, hint, length, onLength, pads, extraPad, padsContent, actions, extraAction, commit, canDelete, onDelete,
   canUndo, canRedo, onUndo, onRedo, onClose,
 }: LaneEditorShellProps) {
   const [group, setGroup] = useState<Group>('pads');
@@ -197,12 +199,12 @@ export function LaneEditor({
           {history}
           <button className={styles.tool} aria-label="Close editor" onClick={onClose}><Icon name="close" /></button>
         </div>
-        {group === 'pads' && (
+        {group === 'pads' && (padsContent ?? (
           <div className={styles.four}>
             {pads.map(renderPad)}
             {commitButton || (extraPad && renderPad(extraPad))}
           </div>
-        )}
+        ))}
         {group === 'length' && <div className={`${styles.four} ${styles.three}`}>{lengths}</div>}
         {group === 'edit' && (
           <div className={styles.four}>
@@ -220,16 +222,18 @@ export function LaneEditor({
           <strong>{title}</strong>
           <span>{hint}</span>
         </div>
-        {commitButton}
+        {!padsContent && commitButton}
         {history}
         <button className={styles.remove} onClick={onDelete} disabled={!canDelete}>Delete</button>
       </div>
       <div className={styles.grid} role="group" aria-label="Length">{lengths}</div>
       <div className={styles.grid} role="group" aria-label="Edit">{actions.map(renderAction)}</div>
-      <div className={styles.pads} role="group" aria-label={padsLabel}>
-        {pads.map(renderPad)}
-        {extraPad && renderPad(extraPad)}
-      </div>
+      {padsContent ? <div className={styles.padsContent}>{padsContent}</div> : (
+        <div className={styles.pads} role="group" aria-label={padsLabel}>
+          {pads.map(renderPad)}
+          {extraPad && renderPad(extraPad)}
+        </div>
+      )}
     </div>
   );
 }

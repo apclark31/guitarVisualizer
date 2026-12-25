@@ -5,15 +5,15 @@
  * the height with bigger cards. With the neck hidden, the lanes stretch over its place as well.
  */
 
-import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import type { Ref } from 'react';
-import { TIMELINE_DRAG, TIMELINE_STEP_WIDTH } from '../../config/constants';
+import { getNumberOffset, TAB_PAD, TIMELINE_DRAG, TIMELINE_STEP_WIDTH } from '../../config/constants';
 import { useBlockDrag } from '../../hooks/useBlockDrag';
 import { useShownSong } from '../../hooks/useShownSong';
 import { getBarLength } from '../../lib/song-timeline';
 import { SongRow } from './SongRow';
 import type { SongTimelineHandle, SongViewProps } from './SongRow';
-import { TAB_NUMBER_OFFSET, TAB_PAD, TabRow, TabStringNames } from './TabRow';
+import { TabRow, TabStringNames } from './TabRow';
 import type { TabOptions } from './TabRow';
 import styles from './SongTimeline.module.css';
 
@@ -47,7 +47,8 @@ export function SongTimeline({ ref, isTall = false, tab, ...props }: SongTimelin
   /** Which sides have more song. The rest of the scroll position skips React, as it changes every frame */
   const [more, setMore] = useState({ before: false, after: false });
   const offset = tab ? TAB_PAD : 0;
-  const playheadOffset = tab ? TAB_PAD + TAB_NUMBER_OFFSET : 0;
+  const stepWidth = tab?.stepWidth ?? TIMELINE_STEP_WIDTH;
+  const playheadOffset = tab ? TAB_PAD + getNumberOffset(stepWidth) : 0;
 
   const updateScroll = useCallback(() => {
     const el = scrollRef.current;
@@ -99,16 +100,24 @@ export function SongTimeline({ ref, isTall = false, tab, ...props }: SongTimelin
     return () => observer.disconnect();
   }, [updateScroll]);
 
+  // Tab gets wider while editing. What was in view stays there
+  const lastStepRef = useRef(stepWidth);
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (el && lastStepRef.current !== stepWidth) el.scrollLeft *= stepWidth / lastStepRef.current;
+    lastStepRef.current = stepWidth;
+  }, [stepWidth]);
+
   // Keep the selected note or chord in view while editing
   useEffect(() => {
     const el = scrollRef.current;
     if (!el || isPlaying || isDragging || selectedStart === undefined || selectedEnd === undefined) return;
-    const left = offset + selectedStart * TIMELINE_STEP_WIDTH;
-    const right = offset + selectedEnd * TIMELINE_STEP_WIDTH;
+    const left = offset + selectedStart * stepWidth;
+    const right = offset + selectedEnd * stepWidth;
     if (left < el.scrollLeft + EDGE_ROOM || right > el.scrollLeft + el.clientWidth - EDGE_ROOM) {
       el.scrollTo({ left: left - el.clientWidth / 2, behavior: 'smooth' });
     }
-  }, [selectedStart, selectedEnd, isPlaying, isDragging, offset]);
+  }, [selectedStart, selectedEnd, isPlaying, isDragging, offset, stepWidth]);
 
   useImperativeHandle(ref, () => ({
     setPosition: (position) => {
@@ -117,12 +126,12 @@ export function SongTimeline({ ref, isTall = false, tab, ...props }: SongTimelin
       if (!playhead || !el) return;
       playhead.hidden = position === null;
       if (position === null) return;
-      const x = playheadOffset + position * TIMELINE_STEP_WIDTH;
+      const x = playheadOffset + position * stepWidth;
       playhead.style.transform = `translateX(${x}px)`;
       // What comes next stays in the same place. Near the ends the playhead moves instead
       el.scrollLeft = x - el.clientWidth * PLAYHEAD_PLACE;
     },
-  }), [playheadOffset]);
+  }), [playheadOffset, stepWidth]);
 
   // Up and down on the wheel goes along the song. At either end the page scrolls as usual
   useEffect(() => {
@@ -161,7 +170,7 @@ export function SongTimeline({ ref, isTall = false, tab, ...props }: SongTimelin
         <div
           ref={gridRef}
           className={`${styles.grid} ${isDragging ? styles.dragging : ''}`}
-          style={{ width: offset + songLength * TIMELINE_STEP_WIDTH, ...(frozen ? { marginLeft: frozen.left } : {}) }}
+          style={{ width: offset + songLength * stepWidth, ...(frozen ? { marginLeft: frozen.left } : {}) }}
         >
           {tab
             ? <TabRow {...props} shown={shown} length={songLength} tab={tab} />

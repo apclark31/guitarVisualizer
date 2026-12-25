@@ -126,6 +126,31 @@
   color: var(--on-surface-muted);
 }
 
+.shortcuts summary {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--on-surface);
+  cursor: pointer;
+}
+
+.shortcuts dl {
+  margin: 8px 0 0;
+  font-size: 0.8125rem;
+}
+
+.shortcuts dl > div {
+  display: grid;
+  grid-template-columns: 116px 1fr;
+  gap: 8px;
+  padding: 5px 0;
+  border-top: 1px solid var(--outline-ghost);
+}
+
+.shortcuts dd {
+  margin: 0;
+  color: var(--on-surface-muted);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .drawer {
     transition: none;

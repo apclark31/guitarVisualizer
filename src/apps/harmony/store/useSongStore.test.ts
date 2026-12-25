@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { restChord, setChordLength } from '../lib/chord-edit';
-import { deleteNote, repeatNote } from '../lib/melody-edit';
+import { deleteNote, repeatNote, setPitch } from '../lib/melody-edit';
 
 const SPOT = { stringIndex: 4, fret: 1 } as const;
 const C_MAJOR = { root: 'C', type: 'major' } as const;
@@ -320,5 +320,63 @@ describe('lanes', () => {
     expect([added(store), store.getState().focus]).toEqual([[true, false], 'melody']);
     store.getState().undo();
     expect([added(store), store.getState().song!.chords.length]).toEqual([[true, true], count]);
+  });
+});
+
+describe('an edit in tab', () => {
+  const start = async () => {
+    const store = await reload();
+    store.getState().startSong(C_MAJOR, 'melody');
+    for (const midi of [60, 62, 64]) store.getState().fillSlot({ midi, position: SPOT });
+    store.getState().select(store.getState().song!.melody[1].id, null);
+    store.getState().beginEdit();
+    return store;
+  };
+  const move = (store: Awaited<ReturnType<typeof reload>>, midi: number) => store.getState().editMelody((notes, i) => setPitch(notes, i, midi));
+
+  it('is one step to undo, however much it moved', async () => {
+    const store = await start();
+    for (const midi of [65, 67, 69]) move(store, midi);
+    store.getState().saveEdit();
+    expect(pitches(store)).toEqual([60, 69, 64]);
+    store.getState().undo();
+    expect(pitches(store)).toEqual([60, 62, 64]);
+    store.getState().redo();
+    expect(pitches(store)).toEqual([60, 69, 64]);
+  });
+
+  it('can be called off, also in what is saved', async () => {
+    const store = await start();
+    const steps = store.getState().undoStack.length;
+    move(store, 71);
+    store.getState().cancelEdit();
+    expect([pitches(store), store.getState().undoStack.length, store.getState().editStart]).toEqual([[60, 62, 64], steps, null]);
+    expect(pitches(await reload())).toEqual([60, 62, 64]);
+  });
+
+  it('leaves no copy of an example behind when it is called off', async () => {
+    const store = await reload();
+    store.getState().openExample('blue-hour');
+    store.getState().beginEdit();
+    move(store, 71);
+    expect(store.getState().savedSongs).toHaveLength(1);
+    store.getState().cancelEdit();
+    expect([store.getState().savedSongs, store.getState().isTemplate, store.getState().song?.id]).toEqual([[], true, 'blue-hour']);
+  });
+
+  it('adds no step when nothing changed', async () => {
+    const store = await start();
+    const steps = store.getState().undoStack.length;
+    store.getState().saveEdit();
+    expect(store.getState().undoStack).toHaveLength(steps);
+  });
+
+  it('keeps the other notes where they are played', async () => {
+    const store = await reload();
+    store.getState().startSong(C_MAJOR, 'melody');
+    store.getState().fillSlot({ midi: 60 });
+    const [first] = store.getState().song!.melody;
+    store.getState().fillSlot({ midi: 72, position: SPOT }, new Map([[first.id, { stringIndex: 2, fret: 10 }]]));
+    expect(store.getState().song!.melody[0].position).toEqual({ stringIndex: 2, fret: 10 });
   });
 });

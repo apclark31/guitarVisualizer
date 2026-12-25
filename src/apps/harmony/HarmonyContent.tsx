@@ -22,12 +22,15 @@ import type { GuitarStringState, HighlightedNote, KeyContext, MelodyTag, StringI
 import { HarmonyTitle } from './components/controls/HarmonyTitle';
 import { TempoControl } from './components/controls/TempoControl';
 import { TimeSignatureControl } from './components/controls/TimeSignatureControl';
+import { TAB_EDIT_STEP_WIDTH, TIMELINE_STEP_WIDTH } from './config/constants';
 import { useHarmonyLibraryTabs } from './components/library/useHarmonyLibraryTabs';
 import { EditorDrawer } from './components/song/EditorDrawer';
 import { LaneEditor } from './components/song/LaneEditor';
 import { LaneTabs } from './components/song/LaneTabs';
 import { SongTimeline } from './components/song/SongTimeline';
 import type { SongTimelineHandle, SongViewProps } from './components/song/SongRow';
+import { useTabEditing } from './hooks/useTabEditing';
+import { useTabHotkeys } from './hooks/useTabHotkeys';
 import { useSheetTop } from './hooks/useSheetTop';
 import { useChordLane } from './hooks/useChordLane';
 import { useHarmonyAudioEngine } from './hooks/useHarmonyAudioEngine';
@@ -70,7 +73,7 @@ export function HarmonyContent() {
     song, isTemplate, lanes, focus, selectedNoteId, slot, selectedChordId, chordSlot, isPlaying, isEditorOpen, candidate,
     openCount, undoStack, redoStack, canSave,
     openShared, openExample, startSong, openLane, toggleLaneShown, toggleLaneMuted, clearLane, setEditorOpen,
-    setTempo, setTimeSignature, setKey, undo, redo,
+    setTempo, setTimeSignature, setKey, undo, redo, editStart, saveEdit, cancelEdit,
   } = useSongStore();
 
   const sheetTop = useSheetTop(neckRef, isLibraryOpen);
@@ -78,9 +81,15 @@ export function HarmonyContent() {
 
   const audio = useHarmonyAudioEngine();
   const { isLoaded, playNote, playNotes } = audio;
-  const { stop, togglePlay } = useSongPlayer(audio, timelineRef);
+  const { stop, togglePlay: togglePlayer } = useSongPlayer(audio, timelineRef);
+  const togglePlay = () => {
+    saveEdit();
+    togglePlayer();
+  };
   const chordLane = useChordLane({ playNotes, stop, onMore: () => openLibrary('library') });
   const melodyLane = useMelodyLane({ playNote, stop });
+  const isTab = isNeckHidden && songViewStyle === 'tab';
+  const tabEditing = useTabEditing({ isTab, isMobile, melodyLane });
 
   useEffect(() => {
     document.title = 'Harmony | Fret Atlas';
@@ -187,6 +196,7 @@ export function HarmonyContent() {
 
   const handleSelectLane = (lane: Lane) => {
     stop();
+    saveEdit();
     const isClosing = isMobile && isEditorOpen && focus === lane && lanes[lane].isAdded;
     openLane(lane);
     setEditorOpen(!isClosing);
@@ -206,6 +216,21 @@ export function HarmonyContent() {
     action(...args);
   };
 
+  // An edit that isn't kept yet is what undo takes back first
+  const handleUndo = withStop(editStart ? cancelEdit : undo);
+  useTabHotkeys({
+    isOn: isTab && !isMobile,
+    tab: tabEditing,
+    editor: focus === 'melody' ? melodyLane.getEditor() : null,
+    togglePlay,
+    onInsert: () => {
+      saveEdit();
+      melodyLane.selectSlot(slot ? slot.index : tabEditing.index + 1);
+    },
+    onUndo: handleUndo,
+    onRedo: withStop(redo),
+  });
+
   const harmonyTabs = useHarmonyLibraryTabs({
     onChooseChord: (content) => {
       if (!song) startSong(keyContext ?? { root: 'C', type: 'major' }, 'chords');
@@ -223,13 +248,13 @@ export function HarmonyContent() {
   } else if (pathname !== HARMONY_PATH && pathname !== HARMONY_PATH.slice(0, -1)) return <Navigate to={HARMONY_PATH} replace />;
 
   const isEmpty = !song || (song.melody.length === 0 && song.chords.length === 0);
-  const editorProps = focus === 'melody' ? melodyLane.getEditor() : chordLane.getEditor();
+  const editorProps = focus === 'melody' ? tabEditing.getEditor(melodyLane.getEditor()) : chordLane.getEditor();
   const editor = editorProps && (
     <LaneEditor
       {...editorProps}
       canUndo={undoStack.length > 0}
       canRedo={redoStack.length > 0}
-      onUndo={withStop(undo)}
+      onUndo={handleUndo}
       onRedo={withStop(redo)}
       onClose={isMobile ? () => setEditorOpen(false) : undefined}
     />
@@ -265,12 +290,15 @@ export function HarmonyContent() {
     focus,
     slot: noteSlot,
     chordSlot: nextChord,
-    onSelectNote: melodyLane.selectNote,
+    onSelectNote: tabEditing.chooseNote,
     onSelectSlot: () => {
       if (noteSlot) melodyLane.selectSlot(noteSlot.index);
       setEditorOpen(true);
     },
-    onSelectChord: chordLane.selectChord,
+    onSelectChord: (chordId) => {
+      saveEdit();
+      chordLane.selectChord(chordId);
+    },
     onDrag: (drag) => (drag.lane === 'melody' ? melodyLane : chordLane).drop(drag),
     onSelectChordSlot: (start) => {
       chordLane.selectSlot(start);
@@ -279,7 +307,9 @@ export function HarmonyContent() {
   };
 
   const { positions } = melodyLane;
-  const tab = songViewStyle === 'tab' ? { tracks: tabTracks, rhythm: tabRhythm, tuning, positions } : undefined;
+  const { editing } = tabEditing;
+  const stepWidth = !editing ? TIMELINE_STEP_WIDTH : isMobile ? TAB_EDIT_STEP_WIDTH.phone : TAB_EDIT_STEP_WIDTH.desktop;
+  const tab = isTab ? { tracks: tabTracks, rhythm: tabRhythm, tuning, positions, stepWidth, editing } : undefined;
   const { spots, spotIndex } = melodyLane;
   const isOnMelody = focus === 'melody' && lanes.melody.isAdded;
   const choices = isOnMelody ? spots.length : voicingCount;

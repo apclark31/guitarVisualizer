@@ -61,6 +61,8 @@ export type SongView = 'blocks' | 'tab';
 export type TabTracks = 'two' | 'one';
 /** Stems and beams under the staff, or a line for as long as a note rings */
 export type TabRhythmStyle = 'stems' | 'lines';
+/** Which frets the arrows and dragging go through. Any fret can still be tapped or typed */
+export type TabSteps = 'key' | 'all';
 
 /** Key types (major/minor) */
 export type KeyType = 'major' | 'minor';
