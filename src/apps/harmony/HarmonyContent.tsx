@@ -300,7 +300,7 @@ export function HarmonyContent() {
         )}
       </div>
 
-      <div className={styles.fretboardSection} ref={neckRef}>
+      <div className={`${styles.fretboardSection} ${isNeckHidden ? styles.songSection : ''}`} ref={neckRef}>
         {!song && (
           <div className={styles.fretboardOverlay}>
             <p className={styles.fretboardOverlayText}>How do you want to start?</p>
@@ -310,7 +310,7 @@ export function HarmonyContent() {
             </div>
           </div>
         )}
-        {/* Keeps its place when hidden, so nothing below moves */}
+        {/* Keeps its place when hidden, so what is below moves as little as possible */}
         <div className={`${styles.neck} ${isNeckHidden ? styles.neckHidden : ''}`}>
           <Fretboard
             guitarStringState={shownFrets}

@@ -46,6 +46,11 @@
   width: 100%;
 }
 
+/* Blocks and tab need this much, and a small neck leaves less. With .tall in SongTimeline */
+.songSection {
+  min-height: 215px;
+}
+
 .neck {
   width: 100%;
 }
@@ -285,6 +290,10 @@
 
   .headerZone {
     height: 88px;
+  }
+
+  .songSection {
+    min-height: 237px;
   }
 
   .clearBtn,

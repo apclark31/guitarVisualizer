@@ -59,6 +59,7 @@ export function SettingsDrawer({ isOpen, onClose }: SettingsDrawerProps) {
   const { songView, setSongView, tabTracks, setTabTracks, tabRhythm, setTabRhythm } = useSharedStore();
   // Only Harmony has something to show in the neck's place
   const canHideNeck = useLocation().pathname.startsWith('/harmony');
+  const showsNeck = !canHideNeck || !isNeckHidden;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -84,38 +85,38 @@ export function SettingsDrawer({ isOpen, onClose }: SettingsDrawerProps) {
           </button>
         </div>
         <div className={styles.body}>
-          <Setting
-            label="Neck size"
-            hint={
-              canHideNeck
-                ? 'Larger scrolls sideways. Hidden shows your whole song instead.'
-                : isMobile
-                ? 'Whole neck shows every fret but small. Larger is easier to tap, and scrolls sideways.'
-                : 'Larger scrolls sideways.'
-            }
-            value={canHideNeck && isNeckHidden ? 'hidden' : neckView ?? 'fit'}
-            options={[
-              { value: 'fit', label: 'Whole neck' },
-              { value: 'scroll', label: 'Larger' },
-              ...(canHideNeck ? [{ value: 'hidden', label: 'Hidden' } as const] : []),
-            ]}
-            onChange={(view) => {
-              if (canHideNeck) setNeckHidden(view === 'hidden');
-              if (view !== 'hidden') setNeckView(view);
-            }}
-          />
-          {canHideNeck && isNeckHidden && (
+          {canHideNeck && (
             <Setting
-              label="In the neck's place"
-              value={songView}
+              label="Show"
+              value={isNeckHidden ? songView : 'guitar'}
               options={[
+                { value: 'guitar', label: 'Guitar' },
                 { value: 'blocks', label: 'Blocks' },
                 { value: 'tab', label: 'Tab' },
               ]}
-              onChange={setSongView}
+              onChange={(view) => {
+                setNeckHidden(view !== 'guitar');
+                if (view !== 'guitar') setSongView(view);
+              }}
             />
           )}
-          {canHideNeck && isNeckHidden && songView === 'tab' && (
+          {showsNeck && (
+            <Setting
+              label="Neck size"
+              hint={
+                isMobile
+                  ? 'Whole neck shows every fret but small. Larger is easier to tap, and scrolls sideways.'
+                  : 'Larger scrolls sideways.'
+              }
+              value={neckView ?? 'fit'}
+              options={[
+                { value: 'fit', label: 'Whole neck' },
+                { value: 'scroll', label: 'Larger' },
+              ]}
+              onChange={setNeckView}
+            />
+          )}
+          {!showsNeck && songView === 'tab' && (
             <>
               <Setting
                 label="Tab tracks"
