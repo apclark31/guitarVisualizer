@@ -297,7 +297,7 @@
   }
 }
 
-/* Dragging. A finger has to press and hold first, so swiping always scrolls (useBlockDrag) */
+/* Dragging scrolls. Press and hold to pick a block up first (useBlockDrag) */
 
 .grid {
   -webkit-touch-callout: none;
@@ -311,7 +311,9 @@
 }
 
 .dragging,
-.dragging .block {
+.dragging .block,
+[data-panning],
+[data-panning] :is(.block, .lane) {
   cursor: grabbing;
 }
 

@@ -1,8 +1,9 @@
 /**
  * useBlockDrag - Drag blocks to move them, or their right edge to stretch them
  *
- * A mouse drags right away. A finger has to press and hold first, as swiping always scrolls, also
- * when it starts on the selected block or its handle. Shows the result while dragging and hands it over on release, so one drag is
+ * Dragging scrolls, with a finger or a mouse, wherever it starts. Press and hold picks a block up.
+ * Only a mouse on the handle stretches right away. The browser scrolls for a finger; for a mouse
+ * that happens here. Shows the result while dragging and hands it over on release, so one drag is
  * one step to undo.
  */
 
@@ -63,8 +64,10 @@ export function useBlockDrag<T>({ song, surfaceRef, isDisabled, getTime, onHold,
   const start: StartDrag = (event, lane, id, mode) => {
     hasDraggedRef.current = false;
     const isMouse = event.pointerType === 'mouse';
+    const isInstant = isMouse && mode === 'stretch';
     if (isDisabled || (isMouse && event.button !== 0) || cleanUpRef.current) return;
-    event.stopPropagation();
+    // Otherwise a mouse can still turn out to be scrolling, see startPan
+    if (isInstant || !isMouse) event.stopPropagation();
 
     const { pointerId, clientX: startX, clientY: startY } = event;
     // A block that moves to another row is drawn anew. The touch stays with the old element, which
@@ -96,12 +99,12 @@ export function useBlockDrag<T>({ song, surfaceRef, isDisabled, getTime, onHold,
       startTime = getTime(startX, startY);
       frozen = measure();
     };
-    const holdTimer = isMouse ? undefined : setTimeout(() => {
+    const holdTimer = isInstant ? undefined : setTimeout(() => {
       pickUp();
       isHoldingRef.current = true;
       // Lifts the block, to show it can be moved now
       setActive({ drag: { lane, id, mode, by: 0 }, frozen });
-    }, TIMELINE_DRAG.TOUCH_HOLD_MS);
+    }, TIMELINE_DRAG.HOLD_MS);
     const move = (e: PointerEvent) => {
       if (e.pointerId !== pointerId) return;
       x = e.clientX;
@@ -109,8 +112,8 @@ export function useBlockDrag<T>({ song, surfaceRef, isDisabled, getTime, onHold,
       if (!drag) {
         if (Math.hypot(x - startX, y - startY) < TIMELINE_DRAG.THRESHOLD) return;
         if (!isPickedUp) {
-          // A finger that moves before the hold is up is scrolling
-          if (!isMouse) {
+          // Moving before the hold is up is scrolling
+          if (!isInstant) {
             cleanUp();
             return;
           }
@@ -155,6 +158,44 @@ export function useBlockDrag<T>({ song, surfaceRef, isDisabled, getTime, onHold,
     cleanUpRef.current = cleanUp;
   };
 
+  /** Dragging with a mouse scrolls, unless a block was picked up meanwhile */
+  const startPan = (event: ReactPointerEvent<HTMLElement>) => {
+    if (event.pointerType !== 'mouse' || event.button !== 0) return;
+    const surface = event.currentTarget;
+    const { pointerId, clientX: startX, clientY: startY } = event;
+    const { scrollLeft, scrollTop } = surface;
+    let isPanning = false;
+    hasDraggedRef.current = false;
+
+    const move = (e: PointerEvent) => {
+      if (e.pointerId !== pointerId) return;
+      if (isHoldingRef.current) {
+        end();
+        return;
+      }
+      if (!isPanning) {
+        if (Math.hypot(e.clientX - startX, e.clientY - startY) < TIMELINE_DRAG.THRESHOLD) return;
+        isPanning = true;
+        hasDraggedRef.current = true;
+        surface.setPointerCapture(pointerId);
+        surface.dataset.panning = '';
+      }
+      surface.scrollLeft = scrollLeft - (e.clientX - startX);
+      surface.scrollTop = scrollTop - (e.clientY - startY);
+    };
+    const end = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      delete surface.dataset.panning;
+      // The click comes right after, if at all
+      if (isPanning) setTimeout(() => { hasDraggedRef.current = false; });
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+  };
+
   /** Letting go also clicks what is under the pointer, which must not select anything */
   const swallowClick = useCallback((event: MouseEvent) => {
     if (!hasDraggedRef.current) return;
@@ -166,5 +207,5 @@ export function useBlockDrag<T>({ song, surfaceRef, isDisabled, getTime, onHold,
   const drag = active?.drag ?? null;
   const preview = useMemo(() => (drag ? applyDrag(song, drag) ?? song : null), [song, drag]);
 
-  return { drag, frozen: active?.frozen ?? null, preview, start, swallowClick };
+  return { drag, frozen: active?.frozen ?? null, preview, start, startPan, swallowClick };
 }

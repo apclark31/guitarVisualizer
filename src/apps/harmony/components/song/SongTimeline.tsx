@@ -35,7 +35,7 @@ export function SongTimeline({ ref, ...props }: SongViewProps & { ref?: Ref<Song
     setScroll({ left: el.scrollLeft / el.scrollWidth, visible: el.clientWidth / el.scrollWidth });
   }, [scrollRef]);
 
-  const { drag, frozen, preview, start: startDrag, swallowClick } = useBlockDrag({
+  const { drag, frozen, preview, start: startDrag, startPan, swallowClick } = useBlockDrag({
     song: openSong,
     surfaceRef: scrollRef,
     isDisabled: isPlaying,
@@ -109,6 +109,7 @@ export function SongTimeline({ ref, ...props }: SongViewProps & { ref?: Ref<Song
         ref={scrollRef}
         className={`${styles.scroller} ${fadeLeft ? styles.fadeLeft : ''} ${fadeRight ? styles.fadeRight : ''}`}
         onScroll={updateScroll}
+        onPointerDown={startPan}
         onClickCapture={swallowClick}
       >
         <div

@@ -32,7 +32,7 @@ export function SongSheet({ ref, ...props }: SongViewProps & { ref?: Ref<SongTim
 
   const getRows = () => Array.from(sheetRef.current?.querySelectorAll<HTMLElement>('[data-row]') ?? []);
 
-  const { drag, frozen, preview, start: startDrag, swallowClick } = useBlockDrag({
+  const { drag, frozen, preview, start: startDrag, startPan, swallowClick } = useBlockDrag({
     song: openSong,
     surfaceRef: sheetRef,
     isDisabled: isPlaying,
@@ -90,6 +90,7 @@ export function SongSheet({ ref, ...props }: SongViewProps & { ref?: Ref<SongTim
     <div
       ref={sheetRef}
       className={`${styles.timeline} ${styles.sheet} ${shown.isSingle ? styles.single : ''} ${isDragging ? styles.dragging : ''}`}
+      onPointerDown={startPan}
       onClickCapture={swallowClick}
     >
       {Array.from({ length: rowCount }, (_, row) => (
